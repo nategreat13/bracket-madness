@@ -1,17 +1,23 @@
 import React, { useEffect, useState } from "react";
 import { View, Text, StyleSheet, ScrollView } from "react-native";
-import { useLocalSearchParams } from "expo-router";
-import { apiGet } from "../../../src/services/api";
-import { colors, fontSize, spacing, borderRadius } from "../../../src/theme";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { apiGet } from "../../../../src/services/api";
+import { useAuth } from "../../../../src/contexts/AuthContext";
+import { Button } from "../../../../src/components/Button";
+import { colors, fontSize, spacing, borderRadius } from "../../../../src/theme";
 import type { Group, GetGroupResponse } from "@madness/shared";
 
 export default function GroupDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const router = useRouter();
+  const { profile } = useAuth();
   const [group, setGroup] = useState<Group | null>(null);
 
   useEffect(() => {
     if (id) {
-      apiGet<GetGroupResponse>(`/groups/${id}`).then(({ group: g }) => setGroup(g));
+      apiGet<GetGroupResponse>(`/groups/${id}`).then(({ group: g }) =>
+        setGroup(g)
+      );
     }
   }, [id]);
 
@@ -22,6 +28,8 @@ export default function GroupDetail() {
       </View>
     );
   }
+
+  const isLeader = profile?.id === group.leaderId;
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
@@ -44,6 +52,15 @@ export default function GroupDetail() {
             : "Disabled"}
         </Text>
       </View>
+
+      {isLeader && (
+        <Button
+          title="Settings"
+          onPress={() => router.push(`/(main)/groups/${id}/settings`)}
+          variant="secondary"
+          style={{ marginTop: spacing.md }}
+        />
+      )}
     </ScrollView>
   );
 }

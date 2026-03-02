@@ -25,12 +25,12 @@ export default function CreateGroup() {
     setError("");
 
     try {
-      await apiPost<CreateGroupResponse>("/groups", {
+      const { group } = await apiPost<CreateGroupResponse>("/groups", {
         name: name.trim(),
-        tournamentId: "2026",
+        tournamentId: "tournament_2024",
       });
       await refreshGroups();
-      router.back();
+      router.replace(`/(main)/groups/${group.id}/settings`);
     } catch (e: any) {
       setError(e.message || "Failed to create group");
     } finally {

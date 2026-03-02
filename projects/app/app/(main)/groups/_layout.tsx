@@ -8,6 +8,8 @@ export default function GroupsLayout() {
         headerStyle: { backgroundColor: colors.surface },
         headerTintColor: colors.text,
       }}
-    />
+    >
+      <Stack.Screen name="[id]" options={{ headerShown: false }} />
+    </Stack>
   );
 }
