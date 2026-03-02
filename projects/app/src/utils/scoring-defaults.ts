@@ -12,7 +12,11 @@ export const ROUND_LABELS: Record<Round, string> = {
   CHAMPIONSHIP: "Champ",
 };
 
-export const ROUND_MULTIPLIERS: Record<Round, number> = {
+export const SEEDS = Array.from({ length: 16 }, (_, i) => i + 1);
+
+export type ScoringPreset = "basic" | "dynamic";
+
+const BASIC_ROUND_POINTS: Record<Round, number> = {
   R64: 1,
   R32: 2,
   S16: 4,
@@ -21,14 +25,35 @@ export const ROUND_MULTIPLIERS: Record<Round, number> = {
   CHAMPIONSHIP: 32,
 };
 
-export const SEEDS = Array.from({ length: 16 }, (_, i) => i + 1);
+const DYNAMIC_BASE: Record<Round, number> = {
+  R64: 1,
+  R32: 2,
+  S16: 4,
+  E8: 8,
+  F4: 16,
+  CHAMPIONSHIP: 32,
+};
 
-export function buildDefaultScoringMatrix(): ScoringMatrix {
+const DYNAMIC_INCREMENT: Record<Round, number> = {
+  R64: 0.25,
+  R32: 0.5,
+  S16: 1,
+  E8: 2,
+  F4: 4,
+  CHAMPIONSHIP: 8,
+};
+
+export function buildScoringMatrix(preset: ScoringPreset): ScoringMatrix {
   const matrix: ScoringMatrix = {};
   for (const seed of SEEDS) {
     matrix[seed] = {} as Record<Round, number>;
     for (const round of ROUNDS) {
-      matrix[seed][round] = seed * ROUND_MULTIPLIERS[round];
+      if (preset === "basic") {
+        matrix[seed][round] = BASIC_ROUND_POINTS[round];
+      } else {
+        matrix[seed][round] =
+          DYNAMIC_BASE[round] + (seed - 1) * DYNAMIC_INCREMENT[round];
+      }
     }
   }
   return matrix;

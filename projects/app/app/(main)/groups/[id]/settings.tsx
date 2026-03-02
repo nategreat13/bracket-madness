@@ -18,10 +18,11 @@ import {
   ROUNDS,
   ROUND_LABELS,
   SEEDS,
-  buildDefaultScoringMatrix,
+  buildScoringMatrix,
   DEFAULT_SURE_PICK_CONFIG,
   DEFAULT_REPICK_CONFIG,
 } from "../../../../src/utils/scoring-defaults";
+import type { ScoringPreset } from "../../../../src/utils/scoring-defaults";
 import type {
   Group,
   GetGroupResponse,
@@ -38,8 +39,8 @@ export default function GroupSettings() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
-  const [scoringMatrix, setScoringMatrix] = useState<ScoringMatrix>(
-    buildDefaultScoringMatrix
+  const [scoringMatrix, setScoringMatrix] = useState<ScoringMatrix>(() =>
+    buildScoringMatrix("basic")
   );
   const [surePickConfig, setSurePickConfig] = useState<SurePickConfig>(
     DEFAULT_SURE_PICK_CONFIG
@@ -53,7 +54,7 @@ export default function GroupSettings() {
     apiGet<GetGroupResponse>(`/groups/${id}`).then(({ group }) => {
       const hasMatrix =
         group.scoringMatrix && Object.keys(group.scoringMatrix).length > 0;
-      setScoringMatrix(hasMatrix ? group.scoringMatrix : buildDefaultScoringMatrix());
+      setScoringMatrix(hasMatrix ? group.scoringMatrix : buildScoringMatrix("basic"));
       setSurePickConfig(
         group.surePickConfig.sureWinnerCount > 0
           ? group.surePickConfig
@@ -68,17 +69,34 @@ export default function GroupSettings() {
     });
   }, [id]);
 
-  const updateCell = (seed: number, round: Round, text: string) => {
-    const num = parseInt(text, 10);
-    if (text === "" || isNaN(num)) return;
-    setScoringMatrix((prev) => ({
-      ...prev,
-      [seed]: { ...prev[seed], [round]: num },
-    }));
+  const [editingCell, setEditingCell] = useState<{
+    seed: number;
+    round: Round;
+    text: string;
+  } | null>(null);
+
+  const startEditing = (seed: number, round: Round) => {
+    setEditingCell({
+      seed,
+      round,
+      text: String(scoringMatrix[seed]?.[round] ?? 0),
+    });
   };
 
-  const handleResetMatrix = () => {
-    setScoringMatrix(buildDefaultScoringMatrix());
+  const commitEdit = () => {
+    if (!editingCell) return;
+    const num = parseFloat(editingCell.text);
+    if (!isNaN(num)) {
+      setScoringMatrix((prev) => ({
+        ...prev,
+        [editingCell.seed]: { ...prev[editingCell.seed], [editingCell.round]: num },
+      }));
+    }
+    setEditingCell(null);
+  };
+
+  const handlePreset = (preset: ScoringPreset) => {
+    setScoringMatrix(buildScoringMatrix(preset));
   };
 
   const handleSave = async () => {
@@ -109,50 +127,60 @@ export default function GroupSettings() {
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       {/* Scoring Matrix */}
       <SectionCard title="Scoring Matrix">
-        <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-          <View>
-            {/* Header row */}
-            <View style={styles.gridRow}>
-              <View style={styles.seedHeader}>
-                <Text style={styles.headerText}>Seed</Text>
-              </View>
-              {ROUNDS.map((round) => (
-                <View key={round} style={styles.colHeader}>
-                  <Text style={styles.headerText}>
-                    {ROUND_LABELS[round]}
-                  </Text>
-                </View>
-              ))}
+        {/* Header row */}
+        <View style={styles.gridRow}>
+          <View style={styles.seedCol}>
+            <Text style={styles.headerText}>#</Text>
+          </View>
+          {ROUNDS.map((round) => (
+            <View key={round} style={styles.roundCol}>
+              <Text style={styles.headerText}>{ROUND_LABELS[round]}</Text>
             </View>
+          ))}
+        </View>
 
-            {/* Data rows */}
-            {SEEDS.map((seed) => (
-              <View key={seed} style={styles.gridRow}>
-                <View style={styles.seedCell}>
-                  <Text style={styles.seedText}>{seed}</Text>
-                </View>
-                {ROUNDS.map((round) => (
-                  <View key={round} style={styles.cell}>
-                    <TextInput
-                      style={styles.cellInput}
-                      value={String(scoringMatrix[seed]?.[round] ?? 0)}
-                      onChangeText={(text) => updateCell(seed, round, text)}
-                      keyboardType="number-pad"
-                      selectTextOnFocus
-                    />
-                  </View>
-                ))}
+        {/* Data rows */}
+        {SEEDS.map((seed) => (
+          <View key={seed} style={styles.gridRow}>
+            <View style={styles.seedCol}>
+              <Text style={styles.seedText}>{seed}</Text>
+            </View>
+            {ROUNDS.map((round) => (
+              <View key={round} style={styles.roundCol}>
+                <TextInput
+                  style={styles.cellInput}
+                  value={
+                    editingCell?.seed === seed && editingCell?.round === round
+                      ? editingCell.text
+                      : String(scoringMatrix[seed]?.[round] ?? 0)
+                  }
+                  onFocus={() => startEditing(seed, round)}
+                  onChangeText={(text) =>
+                    setEditingCell((prev) => prev ? { ...prev, text } : prev)
+                  }
+                  onBlur={commitEdit}
+                  keyboardType="decimal-pad"
+                  selectTextOnFocus
+                />
               </View>
             ))}
           </View>
-        </ScrollView>
+        ))}
 
-        <Button
-          title="Reset to Defaults"
-          onPress={handleResetMatrix}
-          variant="outline"
-          style={{ marginTop: spacing.md }}
-        />
+        <View style={styles.presetRow}>
+          <Button
+            title="Basic Preset"
+            onPress={() => handlePreset("basic")}
+            variant="outline"
+            style={{ flex: 1 }}
+          />
+          <Button
+            title="Dynamic Preset"
+            onPress={() => handlePreset("dynamic")}
+            variant="outline"
+            style={{ flex: 1 }}
+          />
+        </View>
       </SectionCard>
 
       {/* Sure Picks */}
@@ -259,9 +287,6 @@ export default function GroupSettings() {
   );
 }
 
-const CELL_W = 56;
-const SEED_W = 48;
-
 const styles = StyleSheet.create({
   container: {
     flex: 1,
@@ -276,18 +301,24 @@ const styles = StyleSheet.create({
     textAlign: "center",
     marginTop: spacing.xxl,
   },
+  presetRow: {
+    flexDirection: "row",
+    gap: spacing.sm,
+    marginTop: spacing.md,
+  },
   gridRow: {
     flexDirection: "row",
     alignItems: "center",
   },
-  seedHeader: {
-    width: SEED_W,
-    paddingVertical: spacing.xs,
+  seedCol: {
+    width: 28,
     alignItems: "center",
+    paddingVertical: 2,
   },
-  colHeader: {
-    width: CELL_W,
-    paddingVertical: spacing.xs,
+  roundCol: {
+    flex: 1,
+    paddingHorizontal: 2,
+    paddingVertical: 2,
     alignItems: "center",
   },
   headerText: {
@@ -295,28 +326,18 @@ const styles = StyleSheet.create({
     fontSize: fontSize.xs,
     fontWeight: "600",
   },
-  seedCell: {
-    width: SEED_W,
-    paddingVertical: spacing.xs,
-    alignItems: "center",
-  },
   seedText: {
     color: colors.textSecondary,
-    fontSize: fontSize.sm,
+    fontSize: fontSize.xs,
     fontWeight: "600",
-  },
-  cell: {
-    width: CELL_W,
-    paddingHorizontal: 2,
-    paddingVertical: 2,
   },
   cellInput: {
     backgroundColor: colors.surfaceLight,
     borderRadius: borderRadius.sm,
     color: colors.text,
-    fontSize: fontSize.sm,
+    fontSize: fontSize.xs,
     textAlign: "center",
     paddingVertical: 4,
-    paddingHorizontal: 2,
+    width: "100%",
   },
 });
