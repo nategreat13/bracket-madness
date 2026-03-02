@@ -13,8 +13,9 @@ groupsRouter.use(authenticate);
 // GET /groups — list user's groups
 groupsRouter.get("/", async (req, res) => {
   const { uid } = req as AuthenticatedRequest;
+  const userId = `user_${uid}`;
 
-  const snap = await db.ref(`userGroups/${uid}`).get();
+  const snap = await db.ref(`userGroups/${userId}`).get();
   if (!snap.exists()) {
     res.json({ groups: [] });
     return;
@@ -34,6 +35,7 @@ groupsRouter.get("/", async (req, res) => {
 // POST /groups — create group
 groupsRouter.post("/", async (req, res) => {
   const { uid } = req as AuthenticatedRequest;
+  const userId = `user_${uid}`;
   const { name, tournamentId } = req.body;
 
   if (!name || !tournamentId) {
@@ -41,13 +43,13 @@ groupsRouter.post("/", async (req, res) => {
     return;
   }
 
-  const id = db.ref("groups").push().key!;
+  const id = `group_${db.ref("groups").push().key!}`;
   const inviteCode = crypto.randomBytes(4).toString("hex").toUpperCase();
 
   const group = {
     id,
     name,
-    leaderId: uid,
+    leaderId: userId,
     tournamentId,
     inviteCode,
     scoringMatrix: {},
@@ -68,8 +70,8 @@ groupsRouter.post("/", async (req, res) => {
 
   await Promise.all([
     db.ref(`groups/${id}`).set(group),
-    db.ref(`groupMembers/${id}/${uid}`).set(true),
-    db.ref(`userGroups/${uid}/${id}`).set(true),
+    db.ref(`groupMembers/${id}/${userId}`).set(true),
+    db.ref(`userGroups/${userId}/${id}`).set(true),
   ]);
 
   res.json({ group });
@@ -78,9 +80,10 @@ groupsRouter.post("/", async (req, res) => {
 // GET /groups/:id — get group details
 groupsRouter.get("/:id", async (req, res) => {
   const { uid } = req as AuthenticatedRequest;
+  const userId = `user_${uid}`;
   const { id } = req.params;
 
-  const isMember = await db.ref(`groupMembers/${id}/${uid}`).get();
+  const isMember = await db.ref(`groupMembers/${id}/${userId}`).get();
   if (!isMember.exists()) {
     res.status(403).json({ error: "Not a member of this group" });
     return;
@@ -98,6 +101,7 @@ groupsRouter.get("/:id", async (req, res) => {
 // PUT /groups/:id — update group settings (leader only)
 groupsRouter.put("/:id", async (req, res) => {
   const { uid } = req as AuthenticatedRequest;
+  const userId = `user_${uid}`;
   const { id } = req.params;
 
   const snap = await db.ref(`groups/${id}`).get();
@@ -107,7 +111,7 @@ groupsRouter.put("/:id", async (req, res) => {
   }
 
   const group = snap.val();
-  if (group.leaderId !== uid) {
+  if (group.leaderId !== userId) {
     res.status(403).json({ error: "Only the group leader can update settings" });
     return;
   }
@@ -131,6 +135,7 @@ groupsRouter.put("/:id", async (req, res) => {
 // POST /groups/join — join via invite code
 groupsRouter.post("/join", async (req, res) => {
   const { uid } = req as AuthenticatedRequest;
+  const userId = `user_${uid}`;
   const { inviteCode } = req.body;
 
   if (!inviteCode) {
@@ -147,8 +152,8 @@ groupsRouter.post("/join", async (req, res) => {
   const [groupId, group] = Object.entries(snap.val())[0] as [string, any];
 
   await Promise.all([
-    db.ref(`groupMembers/${groupId}/${uid}`).set(true),
-    db.ref(`userGroups/${uid}/${groupId}`).set(true),
+    db.ref(`groupMembers/${groupId}/${userId}`).set(true),
+    db.ref(`userGroups/${userId}/${groupId}`).set(true),
   ]);
 
   res.json({ group });
@@ -157,9 +162,10 @@ groupsRouter.post("/join", async (req, res) => {
 // GET /groups/:id/members — list members
 groupsRouter.get("/:id/members", async (req, res) => {
   const { uid } = req as AuthenticatedRequest;
+  const userId = `user_${uid}`;
   const { id } = req.params;
 
-  const isMember = await db.ref(`groupMembers/${id}/${uid}`).get();
+  const isMember = await db.ref(`groupMembers/${id}/${userId}`).get();
   if (!isMember.exists()) {
     res.status(403).json({ error: "Not a member of this group" });
     return;

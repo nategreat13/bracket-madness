@@ -15,14 +15,28 @@ authRouter.post("/register", authenticate, async (req, res) => {
   }
 
   const now = Date.now();
+  const id = `user_${uid}`;
   const user = {
-    id: uid,
+    id,
     email: authEmail || "",
     displayName,
     createdAt: now,
     updatedAt: now,
   };
 
-  await db.ref(`users/${uid}`).set(user);
+  await db.ref(`users/${id}`).set(user);
   res.json({ user });
+});
+
+// GET /auth/profile — get current user's profile
+authRouter.get("/profile", authenticate, async (req, res) => {
+  const { uid } = req as AuthenticatedRequest;
+
+  const snap = await db.ref(`users/user_${uid}`).get();
+  if (!snap.exists()) {
+    res.status(404).json({ error: "Profile not found" });
+    return;
+  }
+
+  res.json({ user: snap.val() });
 });

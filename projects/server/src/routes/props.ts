@@ -20,6 +20,7 @@ propsRouter.get("/", async (req: Request<{ id: string }>, res: Response) => {
 // POST /groups/:id/props/picks — submit prop picks
 propsRouter.post("/picks", async (req: Request<{ id: string }>, res: Response) => {
   const { uid } = req as unknown as AuthenticatedRequest;
+  const userId = `user_${uid}`;
   const groupId = req.params.id;
   const { picks } = req.body;
 
@@ -33,6 +34,6 @@ propsRouter.post("/picks", async (req: Request<{ id: string }>, res: Response) =
     updates[pick.propId] = pick;
   }
 
-  await db.ref(`propPicks/${groupId}/${uid}`).set(updates);
+  await db.ref(`propPicks/${groupId}/${userId}`).set(updates);
   res.json({ picks });
 });
