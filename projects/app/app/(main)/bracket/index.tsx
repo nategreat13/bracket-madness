@@ -38,7 +38,7 @@ const ROUND_LABELS: Record<Round, string> = {
 };
 
 export default function BracketScreen() {
-  const { groups, refreshGroups } = useGroup();
+  const { groups, isLoading: groupsLoading, refreshGroups } = useGroup();
 
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
   const [tournament, setTournament] = useState<Tournament | null>(null);
@@ -47,8 +47,9 @@ export default function BracketScreen() {
     null
   );
   const [activeRound, setActiveRound] = useState<Round>("R64");
-  const [loading, setLoading] = useState(false);
+  const [fetchingBracket, setFetchingBracket] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   // Fetch groups on mount
   useEffect(() => {
@@ -68,7 +69,8 @@ export default function BracketScreen() {
     const group = groups.find((g) => g.id === selectedGroupId);
     if (!group) return;
 
-    setLoading(true);
+    setFetchingBracket(true);
+    setError(null);
     const fetchData = async () => {
       try {
         const { tournament: t } = await apiGet<GetTournamentResponse>(
@@ -87,10 +89,11 @@ export default function BracketScreen() {
           setExistingBracket(null);
           setPicks({});
         }
-      } catch {
+      } catch (e: any) {
         setTournament(null);
+        setError(e.message || "Could not load tournament data");
       } finally {
-        setLoading(false);
+        setFetchingBracket(false);
       }
     };
     fetchData();
@@ -138,6 +141,15 @@ export default function BracketScreen() {
     }
   };
 
+  // Still loading groups
+  if (groupsLoading) {
+    return (
+      <View style={styles.centered}>
+        <Text style={styles.emptyText}>Loading...</Text>
+      </View>
+    );
+  }
+
   // No groups state
   if (groups.length === 0) {
     return (
@@ -149,11 +161,31 @@ export default function BracketScreen() {
     );
   }
 
-  // Loading state
-  if (loading || !tournament || !roundGames) {
+  // Fetching tournament/bracket data
+  if (fetchingBracket) {
     return (
       <View style={styles.centered}>
         <Text style={styles.emptyText}>Loading bracket...</Text>
+      </View>
+    );
+  }
+
+  // Error or no tournament data
+  if (error || !tournament || !roundGames) {
+    return (
+      <View style={styles.centered}>
+        <Text style={styles.emptyText}>
+          {error || "No tournament data available yet"}
+        </Text>
+        <Button
+          title="Retry"
+          onPress={() => {
+            setSelectedGroupId(null);
+            setTimeout(() => setSelectedGroupId(groups[0]?.id ?? null), 0);
+          }}
+          variant="outline"
+          style={{ marginTop: spacing.md }}
+        />
       </View>
     );
   }
