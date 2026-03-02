@@ -8,6 +8,8 @@ export default function LeaderboardLayout() {
         headerStyle: { backgroundColor: colors.surface },
         headerTintColor: colors.text,
       }}
-    />
+    >
+      <Stack.Screen name="index" options={{ title: "Standings" }} />
+    </Stack>
   );
 }

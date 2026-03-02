@@ -9,8 +9,14 @@ export default function GroupDetailLayout() {
         headerTintColor: colors.text,
       }}
     >
-      <Stack.Screen name="index" options={{ title: "Group" }} />
-      <Stack.Screen name="settings" options={{ title: "Group Settings" }} />
+      <Stack.Screen
+        name="index"
+        options={{ title: "Group", headerBackTitle: "Groups" }}
+      />
+      <Stack.Screen
+        name="settings"
+        options={{ title: "Settings", headerBackTitle: "Group" }}
+      />
     </Stack>
   );
 }

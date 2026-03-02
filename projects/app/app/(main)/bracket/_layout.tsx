@@ -8,6 +8,8 @@ export default function BracketLayout() {
         headerStyle: { backgroundColor: colors.surface },
         headerTintColor: colors.text,
       }}
-    />
+    >
+      <Stack.Screen name="index" options={{ title: "My Bracket" }} />
+    </Stack>
   );
 }

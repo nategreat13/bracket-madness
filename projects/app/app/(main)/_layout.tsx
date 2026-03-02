@@ -1,4 +1,5 @@
 import { Tabs } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
 import { colors } from "../../src/theme";
 
 export default function MainLayout() {
@@ -17,6 +18,9 @@ export default function MainLayout() {
         options={{
           title: "Groups",
           headerShown: false,
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="people" size={size} color={color} />
+          ),
         }}
       />
       <Tabs.Screen
@@ -24,13 +28,19 @@ export default function MainLayout() {
         options={{
           title: "Bracket",
           headerShown: false,
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="git-branch-outline" size={size} color={color} />
+          ),
         }}
       />
       <Tabs.Screen
         name="leaderboard"
         options={{
-          title: "Leaderboard",
+          title: "Standings",
           headerShown: false,
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="trophy" size={size} color={color} />
+          ),
         }}
       />
       <Tabs.Screen
@@ -38,6 +48,9 @@ export default function MainLayout() {
         options={{
           title: "Profile",
           headerShown: false,
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="person-circle-outline" size={size} color={color} />
+          ),
         }}
       />
     </Tabs>
