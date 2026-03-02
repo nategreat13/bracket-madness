@@ -63,6 +63,7 @@ groupsRouter.post("/", async (req, res) => {
       sureLoserBonus: 0,
     },
     repickConfig: { enabled: false, repickCount: 0 },
+    maxBracketsPerUser: 1,
     enabledProps: [],
     propPointValues: {},
     createdAt: Date.now(),
@@ -118,7 +119,7 @@ groupsRouter.put("/:id", async (req, res) => {
 
   const allowed = [
     "name", "scoringMatrix", "surePickConfig", "repickConfig",
-    "enabledProps", "propPointValues",
+    "maxBracketsPerUser", "enabledProps", "propPointValues",
   ];
   const updates: Record<string, unknown> = {};
   for (const key of allowed) {

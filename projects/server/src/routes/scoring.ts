@@ -16,12 +16,14 @@ scoringRouter.get("/../leaderboard", async (req: Request<{ id: string }>, res: R
 
   const scores = scoresSnap.val();
   const entries = await Promise.all(
-    Object.entries(scores).map(async ([userId, scoreData]: [string, any]) => {
-      const userSnap = await db.ref(`users/${userId}`).get();
+    Object.entries(scores).map(async ([bracketId, scoreData]: [string, any]) => {
+      const userSnap = await db.ref(`users/${scoreData.userId}`).get();
       const user = userSnap.val();
       return {
-        userId,
+        userId: scoreData.userId,
         displayName: user?.displayName || "Unknown",
+        bracketId,
+        bracketName: scoreData.bracketName || "Bracket",
         totalScore: scoreData.totalScore || 0,
         bracketScore: scoreData.bracketScore || 0,
         surePickScore: scoreData.surePickScore || 0,
@@ -58,26 +60,33 @@ scoringRouter.post("/", async (req: Request<{ id: string }>, res: Response) => {
     return;
   }
 
-  const brackets = bracketsSnap.val();
+  const allUserBrackets = bracketsSnap.val();
   const updates: Record<string, unknown> = {};
 
-  for (const [userId, bracket] of Object.entries(brackets) as [string, any][]) {
-    const bracketScore = calculateBracketScore(
-      bracket.picks,
-      tournament.games,
-      tournament.teams,
-      group.scoringMatrix
-    );
-    const surePickScore = calculateSurePickScore(
-      bracket.sureWinners || [],
-      bracket.sureLosers || [],
-      tournament.games,
-      group.surePickConfig
-    );
-    const propScore = 0;
-    const total = calculateTotalScore(bracketScore, surePickScore, propScore);
+  // Double-nested: brackets/{groupId}/{userId}/{bracketId}
+  for (const [userId, userBrackets] of Object.entries(allUserBrackets) as [string, any][]) {
+    for (const [bracketId, bracket] of Object.entries(userBrackets) as [string, any][]) {
+      const bracketScore = calculateBracketScore(
+        bracket.picks,
+        tournament.games,
+        tournament.teams,
+        group.scoringMatrix
+      );
+      const surePickScore = calculateSurePickScore(
+        bracket.sureWinners || [],
+        bracket.sureLosers || [],
+        tournament.games,
+        group.surePickConfig
+      );
+      const propScore = 0;
+      const total = calculateTotalScore(bracketScore, surePickScore, propScore);
 
-    updates[userId] = total;
+      updates[bracketId] = {
+        userId,
+        bracketName: bracket.name || "Bracket",
+        ...total,
+      };
+    }
   }
 
   await db.ref(`scores/${groupId}`).set(updates);

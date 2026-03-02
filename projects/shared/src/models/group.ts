@@ -9,6 +9,7 @@ export interface Group {
   scoringMatrix: ScoringMatrix;
   surePickConfig: SurePickConfig;
   repickConfig: RepickConfig;
+  maxBracketsPerUser: number;
   enabledProps: string[];
   propPointValues: Record<string, number>;
   createdAt: number;

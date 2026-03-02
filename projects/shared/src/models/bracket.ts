@@ -4,6 +4,8 @@ export interface BracketPick {
 }
 
 export interface UserBracket {
+  id: string;
+  name: string;
   userId: string;
   groupId: string;
   picks: Record<string, BracketPick>;

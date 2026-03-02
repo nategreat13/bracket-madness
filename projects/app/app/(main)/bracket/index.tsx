@@ -31,6 +31,7 @@ import type {
   BracketPick,
   UserBracket,
   SurePickConfig,
+  GetUserBracketsResponse,
 } from "@madness/shared";
 
 const ROUND_LABELS: Record<Round, string> = {
@@ -52,12 +53,12 @@ export default function BracketScreen() {
   const [surePickConfig, setSurePickConfig] = useState<SurePickConfig | null>(
     null
   );
+  const [maxBrackets, setMaxBrackets] = useState(1);
+  const [brackets, setBrackets] = useState<UserBracket[]>([]);
+  const [activeBracketId, setActiveBracketId] = useState<string | null>(null);
   const [picks, setPicks] = useState<Record<string, BracketPick>>({});
   const [sureWinners, setSureWinners] = useState<string[]>([]);
   const [sureLosers, setSureLosers] = useState<string[]>([]);
-  const [existingBracket, setExistingBracket] = useState<UserBracket | null>(
-    null
-  );
   const [activeTab, setActiveTab] = useState<ActiveTab>("R64");
   const [fetchingBracket, setFetchingBracket] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -75,7 +76,15 @@ export default function BracketScreen() {
     }
   }, [groups]);
 
-  // Fetch tournament + existing bracket + group config when group changes
+  // Load active bracket data into state
+  const loadBracketIntoState = (bracket: UserBracket) => {
+    setActiveBracketId(bracket.id);
+    setPicks(bracket.picks || {});
+    setSureWinners(bracket.sureWinners || []);
+    setSureLosers(bracket.sureLosers || []);
+  };
+
+  // Fetch tournament + existing brackets + group config when group changes
   useEffect(() => {
     if (!selectedGroupId) return;
     const group = groups.find((g) => g.id === selectedGroupId);
@@ -85,27 +94,28 @@ export default function BracketScreen() {
     setError(null);
     const fetchData = async () => {
       try {
-        // Fetch group details for surePickConfig
+        // Fetch group details for surePickConfig and maxBracketsPerUser
         const { group: fullGroup } = await apiGet<GetGroupResponse>(
           `/groups/${selectedGroupId}`
         );
         setSurePickConfig(fullGroup.surePickConfig);
+        setMaxBrackets(fullGroup.maxBracketsPerUser || 1);
 
         const { tournament: t } = await apiGet<GetTournamentResponse>(
           "/tournament"
         );
         setTournament(t);
 
-        try {
-          const { bracket } = await apiGet<{ bracket: UserBracket }>(
-            `/groups/${selectedGroupId}/bracket`
-          );
-          setExistingBracket(bracket);
-          setPicks(bracket.picks || {});
-          setSureWinners(bracket.sureWinners || []);
-          setSureLosers(bracket.sureLosers || []);
-        } catch {
-          setExistingBracket(null);
+        // Fetch all user brackets for this group
+        const { brackets: userBrackets } = await apiGet<GetUserBracketsResponse>(
+          `/groups/${selectedGroupId}/bracket`
+        );
+        setBrackets(userBrackets);
+
+        if (userBrackets.length > 0) {
+          loadBracketIntoState(userBrackets[0]);
+        } else {
+          setActiveBracketId(null);
           setPicks({});
           setSureWinners([]);
           setSureLosers([]);
@@ -189,19 +199,47 @@ export default function BracketScreen() {
     }
   };
 
-  const handleSubmit = async () => {
+  const handleSelectBracket = (bracket: UserBracket) => {
+    loadBracketIntoState(bracket);
+  };
+
+  const handleCreateBracket = async () => {
     if (!selectedGroupId) return;
+    if (brackets.length >= maxBrackets) {
+      Alert.alert("Limit reached", `Maximum of ${maxBrackets} bracket(s) allowed`);
+      return;
+    }
     setSaving(true);
     try {
       const { bracket } = await apiPost<{ bracket: UserBracket }>(
         `/groups/${selectedGroupId}/bracket`,
-        { picks }
+        { picks: {} }
       );
-      setExistingBracket(bracket);
+      setBrackets((prev) => [...prev, bracket]);
+      loadBracketIntoState(bracket);
+    } catch (e: any) {
+      Alert.alert("Error", e.message || "Failed to create bracket");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSubmit = async () => {
+    if (!selectedGroupId || !activeBracketId) return;
+    setSaving(true);
+    try {
+      const { bracket } = await apiPost<{ bracket: UserBracket }>(
+        `/groups/${selectedGroupId}/bracket`,
+        { picks, bracketId: activeBracketId }
+      );
+      // Update bracket in list
+      setBrackets((prev) =>
+        prev.map((b) => (b.id === bracket.id ? bracket : b))
+      );
 
       // Also submit sure picks if enabled
       if (surePicksEnabled) {
-        await apiPost(`/groups/${selectedGroupId}/bracket/sure-picks`, {
+        await apiPost(`/groups/${selectedGroupId}/bracket/${activeBracketId}/sure-picks`, {
           sureWinners,
           sureLosers,
         });
@@ -320,6 +358,38 @@ export default function BracketScreen() {
         </View>
       )}
 
+      {/* Bracket picker */}
+      <View style={styles.bracketPicker}>
+        {brackets.map((b) => (
+          <TouchableOpacity
+            key={b.id}
+            style={[
+              styles.bracketChip,
+              b.id === activeBracketId && styles.bracketChipActive,
+            ]}
+            onPress={() => handleSelectBracket(b)}
+          >
+            <Text
+              style={[
+                styles.bracketChipText,
+                b.id === activeBracketId && styles.bracketChipTextActive,
+              ]}
+              numberOfLines={1}
+            >
+              {b.name}
+            </Text>
+          </TouchableOpacity>
+        ))}
+        {brackets.length < maxBrackets && (
+          <TouchableOpacity
+            style={styles.bracketAddChip}
+            onPress={handleCreateBracket}
+          >
+            <Text style={styles.bracketAddText}>+</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+
       {/* Round tabs + Sure Picks tab */}
       <View style={styles.roundTabs}>
         {ROUND_ORDER.map((round) => {
@@ -391,8 +461,15 @@ export default function BracketScreen() {
         </View>
       </View>
 
-      {/* Sure Picks list */}
-      {isSurePicksTab ? (
+      {/* No bracket selected — prompt to create */}
+      {!activeBracketId ? (
+        <View style={styles.centered}>
+          <Text style={styles.emptyText}>
+            Tap "+" above to create your first bracket
+          </Text>
+        </View>
+      ) : isSurePicksTab ? (
+        /* Sure Picks list */
         <FlatList
           data={teamsByRegion}
           keyExtractor={(item, idx) =>
@@ -456,13 +533,15 @@ export default function BracketScreen() {
       )}
 
       {/* Submit button */}
-      <View style={styles.footer}>
-        <Button
-          title="Save Bracket"
-          onPress={handleSubmit}
-          loading={saving}
-        />
-      </View>
+      {activeBracketId && (
+        <View style={styles.footer}>
+          <Button
+            title="Save Bracket"
+            onPress={handleSubmit}
+            loading={saving}
+          />
+        </View>
+      )}
     </View>
   );
 }
@@ -509,6 +588,48 @@ const styles = StyleSheet.create({
   },
   groupChipTextActive: {
     color: colors.text,
+    fontWeight: "600",
+  },
+
+  // Bracket picker
+  bracketPicker: {
+    flexDirection: "row",
+    paddingHorizontal: spacing.md,
+    paddingBottom: spacing.sm,
+    gap: spacing.sm,
+  },
+  bracketChip: {
+    paddingVertical: spacing.xs,
+    paddingHorizontal: spacing.md,
+    borderRadius: borderRadius.full,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  bracketChipActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  bracketChipText: {
+    color: colors.textSecondary,
+    fontSize: fontSize.sm,
+  },
+  bracketChipTextActive: {
+    color: colors.text,
+    fontWeight: "600",
+  },
+  bracketAddChip: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderStyle: "dashed",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  bracketAddText: {
+    color: colors.textSecondary,
+    fontSize: fontSize.md,
     fontWeight: "600",
   },
 

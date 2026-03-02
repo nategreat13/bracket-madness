@@ -28,7 +28,10 @@ export default function LeaderboardScreen() {
   const renderEntry = ({ item, index }: { item: LeaderboardEntry; index: number }) => (
     <View style={styles.row}>
       <Text style={styles.rank}>{index + 1}</Text>
-      <Text style={styles.name}>{item.displayName}</Text>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.name}>{item.displayName}</Text>
+        <Text style={styles.bracketName}>{item.bracketName}</Text>
+      </View>
       <Text style={styles.score}>{item.totalScore}</Text>
     </View>
   );
@@ -37,7 +40,7 @@ export default function LeaderboardScreen() {
     <View style={styles.container}>
       <FlatList
         data={entries}
-        keyExtractor={(item) => item.userId}
+        keyExtractor={(item) => item.bracketId}
         renderItem={renderEntry}
         contentContainerStyle={styles.list}
         ListEmptyComponent={
@@ -75,7 +78,10 @@ const styles = StyleSheet.create({
   name: {
     color: colors.text,
     fontSize: fontSize.md,
-    flex: 1,
+  },
+  bracketName: {
+    color: colors.textMuted,
+    fontSize: fontSize.xs,
   },
   score: {
     color: colors.primary,

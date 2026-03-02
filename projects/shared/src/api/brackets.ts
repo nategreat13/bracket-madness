@@ -2,10 +2,16 @@ import type { UserBracket, BracketPick } from '../models/bracket';
 
 export interface SubmitBracketRequest {
   picks: Record<string, BracketPick>;
+  bracketId?: string;
+  name?: string;
 }
 
 export interface SubmitBracketResponse {
   bracket: UserBracket;
+}
+
+export interface GetUserBracketsResponse {
+  brackets: UserBracket[];
 }
 
 export interface GetBracketResponse {
@@ -28,6 +34,8 @@ export interface SubmitRepicksRequest {
 export interface LeaderboardEntry {
   userId: string;
   displayName: string;
+  bracketId: string;
+  bracketName: string;
   totalScore: number;
   bracketScore: number;
   surePickScore: number;

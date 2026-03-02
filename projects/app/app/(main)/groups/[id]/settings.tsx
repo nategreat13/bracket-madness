@@ -48,6 +48,7 @@ export default function GroupSettings() {
   const [repickConfig, setRepickConfig] = useState<RepickConfig>(
     DEFAULT_REPICK_CONFIG
   );
+  const [maxBracketsPerUser, setMaxBracketsPerUser] = useState(1);
 
   useEffect(() => {
     if (!id) return;
@@ -65,6 +66,7 @@ export default function GroupSettings() {
           ? group.repickConfig
           : DEFAULT_REPICK_CONFIG
       );
+      setMaxBracketsPerUser(group.maxBracketsPerUser || 1);
       setLoading(false);
     });
   }, [id]);
@@ -106,6 +108,7 @@ export default function GroupSettings() {
         scoringMatrix,
         surePickConfig,
         repickConfig,
+        maxBracketsPerUser,
       });
       router.back();
     } catch (e: any) {
@@ -278,6 +281,17 @@ export default function GroupSettings() {
             max={16}
           />
         )}
+      </SectionCard>
+
+      {/* Max Brackets Per User */}
+      <SectionCard title="Brackets">
+        <NumberStepper
+          label="Max Brackets Per User"
+          value={maxBracketsPerUser}
+          onValueChange={setMaxBracketsPerUser}
+          min={1}
+          max={10}
+        />
       </SectionCard>
 
       <Button title="Save Settings" onPress={handleSave} loading={saving} />
