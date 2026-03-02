@@ -5,7 +5,8 @@ export interface ScoringMatrix {
 }
 
 export interface SurePickConfig {
-  enabled: boolean;
+  sureWinnersEnabled: boolean;
+  sureLosersEnabled: boolean;
   sureWinnerCount: number;
   sureLoserCount: number;
   sureWinnerBonus: number;

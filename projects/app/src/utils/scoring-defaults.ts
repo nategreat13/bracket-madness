@@ -60,7 +60,8 @@ export function buildScoringMatrix(preset: ScoringPreset): ScoringMatrix {
 }
 
 export const DEFAULT_SURE_PICK_CONFIG: SurePickConfig = {
-  enabled: false,
+  sureWinnersEnabled: false,
+  sureLosersEnabled: false,
   sureWinnerCount: 16,
   sureLoserCount: 16,
   sureWinnerBonus: 1,

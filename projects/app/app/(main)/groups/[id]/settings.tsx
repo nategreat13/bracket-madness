@@ -57,7 +57,7 @@ export default function GroupSettings() {
         group.scoringMatrix && Object.keys(group.scoringMatrix).length > 0;
       setScoringMatrix(hasMatrix ? group.scoringMatrix : buildScoringMatrix("basic"));
       setSurePickConfig(
-        group.surePickConfig.sureWinnerCount > 0
+        group.surePickConfig.sureWinnerCount > 0 || group.surePickConfig.sureLoserCount > 0
           ? group.surePickConfig
           : DEFAULT_SURE_PICK_CONFIG
       );
@@ -186,19 +186,19 @@ export default function GroupSettings() {
         </View>
       </SectionCard>
 
-      {/* Sure Picks */}
-      <SectionCard title="Sure Picks">
+      {/* Sure Winners */}
+      <SectionCard title="Sure Winners">
         <ToggleRow
-          label="Enable Sure Picks"
-          value={surePickConfig.enabled}
-          onValueChange={(enabled) =>
-            setSurePickConfig((prev) => ({ ...prev, enabled }))
+          label="Enable Sure Winners"
+          value={surePickConfig.sureWinnersEnabled}
+          onValueChange={(sureWinnersEnabled) =>
+            setSurePickConfig((prev) => ({ ...prev, sureWinnersEnabled }))
           }
         />
-        {surePickConfig.enabled && (
+        {surePickConfig.sureWinnersEnabled && (
           <View>
             <NumberStepper
-              label="Sure Winners"
+              label="Count"
               value={surePickConfig.sureWinnerCount}
               onValueChange={(sureWinnerCount) =>
                 setSurePickConfig((prev) => ({ ...prev, sureWinnerCount }))
@@ -207,16 +207,7 @@ export default function GroupSettings() {
               max={16}
             />
             <NumberStepper
-              label="Sure Losers"
-              value={surePickConfig.sureLoserCount}
-              onValueChange={(sureLoserCount) =>
-                setSurePickConfig((prev) => ({ ...prev, sureLoserCount }))
-              }
-              min={0}
-              max={16}
-            />
-            <NumberStepper
-              label="Winner Bonus"
+              label="Bonus"
               value={surePickConfig.sureWinnerBonus}
               onValueChange={(sureWinnerBonus) =>
                 setSurePickConfig((prev) => ({ ...prev, sureWinnerBonus }))
@@ -225,7 +216,7 @@ export default function GroupSettings() {
               max={50}
             />
             <NumberStepper
-              label="Winner Penalty"
+              label="Penalty"
               value={Math.abs(surePickConfig.sureWinnerPenalty)}
               onValueChange={(val) =>
                 setSurePickConfig((prev) => ({
@@ -236,8 +227,32 @@ export default function GroupSettings() {
               min={0}
               max={50}
             />
+          </View>
+        )}
+      </SectionCard>
+
+      {/* Sure Losers */}
+      <SectionCard title="Sure Losers">
+        <ToggleRow
+          label="Enable Sure Losers"
+          value={surePickConfig.sureLosersEnabled}
+          onValueChange={(sureLosersEnabled) =>
+            setSurePickConfig((prev) => ({ ...prev, sureLosersEnabled }))
+          }
+        />
+        {surePickConfig.sureLosersEnabled && (
+          <View>
             <NumberStepper
-              label="Loser Bonus"
+              label="Count"
+              value={surePickConfig.sureLoserCount}
+              onValueChange={(sureLoserCount) =>
+                setSurePickConfig((prev) => ({ ...prev, sureLoserCount }))
+              }
+              min={0}
+              max={16}
+            />
+            <NumberStepper
+              label="Bonus"
               value={surePickConfig.sureLoserBonus}
               onValueChange={(sureLoserBonus) =>
                 setSurePickConfig((prev) => ({ ...prev, sureLoserBonus }))
@@ -246,7 +261,7 @@ export default function GroupSettings() {
               max={50}
             />
             <NumberStepper
-              label="Loser Penalty"
+              label="Penalty"
               value={Math.abs(surePickConfig.sureLoserPenalty)}
               onValueChange={(val) =>
                 setSurePickConfig((prev) => ({

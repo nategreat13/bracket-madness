@@ -41,7 +41,13 @@ export default function GroupDetail() {
       <View style={styles.card}>
         <Text style={styles.label}>Sure Picks</Text>
         <Text style={styles.value}>
-          {group.surePickConfig.enabled ? "Enabled" : "Disabled"}
+          {group.surePickConfig.sureWinnersEnabled && group.surePickConfig.sureLosersEnabled
+            ? "Winners & Losers"
+            : group.surePickConfig.sureWinnersEnabled
+              ? "Winners only"
+              : group.surePickConfig.sureLosersEnabled
+                ? "Losers only"
+                : "Disabled"}
         </Text>
       </View>
       <View style={styles.card}>

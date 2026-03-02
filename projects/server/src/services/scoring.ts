@@ -38,32 +38,34 @@ export function calculateSurePickScore(
   games: Record<string, Game>,
   config: SurePickConfig
 ): number {
-  if (!config.enabled) return 0;
-
   let score = 0;
 
   // Find R64 games to check sure pick results
   const r64Games = Object.values(games).filter(g => g.round === 'R64');
 
-  for (const teamId of sureWinners) {
-    const game = r64Games.find(g => g.topTeamId === teamId || g.bottomTeamId === teamId);
-    if (!game || !game.winnerId) continue;
+  if (config.sureWinnersEnabled) {
+    for (const teamId of sureWinners) {
+      const game = r64Games.find(g => g.topTeamId === teamId || g.bottomTeamId === teamId);
+      if (!game || !game.winnerId) continue;
 
-    if (game.winnerId === teamId) {
-      score += config.sureWinnerBonus;
-    } else {
-      score -= config.sureWinnerPenalty;
+      if (game.winnerId === teamId) {
+        score += config.sureWinnerBonus;
+      } else {
+        score -= config.sureWinnerPenalty;
+      }
     }
   }
 
-  for (const teamId of sureLosers) {
-    const game = r64Games.find(g => g.topTeamId === teamId || g.bottomTeamId === teamId);
-    if (!game || !game.winnerId) continue;
+  if (config.sureLosersEnabled) {
+    for (const teamId of sureLosers) {
+      const game = r64Games.find(g => g.topTeamId === teamId || g.bottomTeamId === teamId);
+      if (!game || !game.winnerId) continue;
 
-    if (game.winnerId === teamId) {
-      score -= config.sureLoserPenalty;
-    } else {
-      score += config.sureLoserBonus;
+      if (game.winnerId === teamId) {
+        score -= config.sureLoserPenalty;
+      } else {
+        score += config.sureLoserBonus;
+      }
     }
   }
 

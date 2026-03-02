@@ -54,7 +54,8 @@ groupsRouter.post("/", async (req, res) => {
     inviteCode,
     scoringMatrix: {},
     surePickConfig: {
-      enabled: false,
+      sureWinnersEnabled: false,
+      sureLosersEnabled: false,
       sureWinnerCount: 0,
       sureLoserCount: 0,
       sureWinnerBonus: 0,

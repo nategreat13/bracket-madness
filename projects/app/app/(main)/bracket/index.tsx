@@ -43,7 +43,7 @@ const ROUND_LABELS: Record<Round, string> = {
   CHAMPIONSHIP: "Final",
 };
 
-type ActiveTab = Round | "SURE_PICKS";
+type ActiveTab = Round | "SURE_WINNERS" | "SURE_LOSERS";
 
 export default function BracketScreen() {
   const { groups, isLoading: groupsLoading, refreshGroups } = useGroup();
@@ -148,54 +148,95 @@ export default function BracketScreen() {
     [tournament]
   );
 
-  // All teams sorted by region then seed (for sure picks view)
-  const teamsByRegion = useMemo(() => {
+  // R64 games for sure pick filtering
+  const r64Games = useMemo(() => {
     if (!tournament) return [];
-    const teams = Object.values(tournament.teams);
-    const regions = [...new Set(teams.map((t) => t.region))];
-    const result: { type: "header"; region: string }[] | { type: "team"; team: Team }[] = [];
-    for (const region of regions) {
-      (result as any[]).push({ type: "header", region });
-      const regionTeams = teams
-        .filter((t) => t.region === region)
-        .sort((a, b) => a.seed - b.seed);
-      for (const team of regionTeams) {
-        (result as any[]).push({ type: "team", team });
-      }
-    }
-    return result as ({ type: "header"; region: string } | { type: "team"; team: Team })[];
+    return Object.values(tournament.games).filter((g) => g.round === "R64");
   }, [tournament]);
 
-  const surePicksEnabled = surePickConfig?.enabled ?? false;
+  // Teams the user picked to WIN in R64 (eligible for sure winners)
+  const r64WinnerTeamIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const game of r64Games) {
+      const pick = picks[game.id];
+      if (pick) {
+        ids.add(pick.pickedTeamId);
+      }
+    }
+    return ids;
+  }, [r64Games, picks]);
+
+  // Teams the user picked to LOSE in R64 (eligible for sure losers)
+  const r64LoserTeamIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const game of r64Games) {
+      const pick = picks[game.id];
+      if (pick && game.topTeamId && game.bottomTeamId) {
+        const loserId =
+          pick.pickedTeamId === game.topTeamId
+            ? game.bottomTeamId
+            : game.topTeamId;
+        ids.add(loserId);
+      }
+    }
+    return ids;
+  }, [r64Games, picks]);
+
+  // Teams filtered for sure winner/loser lists (by region, then seed)
+  const sureWinnerTeams = useMemo(() => {
+    if (!tournament) return [];
+    const teams = Object.values(tournament.teams).filter((t) =>
+      r64WinnerTeamIds.has(t.id)
+    );
+    return buildRegionList(teams);
+  }, [tournament, r64WinnerTeamIds]);
+
+  const sureLoserTeams = useMemo(() => {
+    if (!tournament) return [];
+    const teams = Object.values(tournament.teams).filter((t) =>
+      r64LoserTeamIds.has(t.id)
+    );
+    return buildRegionList(teams);
+  }, [tournament, r64LoserTeamIds]);
+
+  const sureWinnersEnabled = surePickConfig?.sureWinnersEnabled ?? false;
+  const sureLosersEnabled = surePickConfig?.sureLosersEnabled ?? false;
 
   const handlePick = (gameId: string, teamId: string) => {
-    setPicks((prev) => ({
-      ...prev,
-      [gameId]: { gameId, pickedTeamId: teamId },
-    }));
+    setPicks((prev) => {
+      const next = { ...prev, [gameId]: { gameId, pickedTeamId: teamId } };
+
+      // When an R64 pick changes, clean up sure picks for affected teams
+      const game = r64Games.find((g) => g.id === gameId);
+      if (game && game.topTeamId && game.bottomTeamId) {
+        const oldPick = prev[gameId];
+        if (oldPick && oldPick.pickedTeamId !== teamId) {
+          // Old winner is no longer picked to win — remove from sureWinners
+          setSureWinners((sw) => sw.filter((id) => id !== oldPick.pickedTeamId));
+          // New winner was previously picked to lose — remove from sureLosers
+          setSureLosers((sl) => sl.filter((id) => id !== teamId));
+        }
+      }
+
+      return next;
+    });
   };
 
-  const handleSurePickToggle = (teamId: string) => {
-    const isWinner = sureWinners.includes(teamId);
-    const isLoser = sureLosers.includes(teamId);
-
-    if (!isWinner && !isLoser) {
-      // none → winner (if slots available)
-      if (sureWinners.length < (surePickConfig?.sureWinnerCount ?? 0)) {
-        setSureWinners((prev) => [...prev, teamId]);
-      } else if (sureLosers.length < (surePickConfig?.sureLoserCount ?? 0)) {
-        // winner slots full, try loser
-        setSureLosers((prev) => [...prev, teamId]);
-      }
-    } else if (isWinner) {
-      // winner → loser (if slots available)
+  const handleSureWinnerToggle = (teamId: string) => {
+    const isSelected = sureWinners.includes(teamId);
+    if (isSelected) {
       setSureWinners((prev) => prev.filter((id) => id !== teamId));
-      if (sureLosers.length < (surePickConfig?.sureLoserCount ?? 0)) {
-        setSureLosers((prev) => [...prev, teamId]);
-      }
-    } else {
-      // loser → none
+    } else if (sureWinners.length < (surePickConfig?.sureWinnerCount ?? 0)) {
+      setSureWinners((prev) => [...prev, teamId]);
+    }
+  };
+
+  const handleSureLoserToggle = (teamId: string) => {
+    const isSelected = sureLosers.includes(teamId);
+    if (isSelected) {
       setSureLosers((prev) => prev.filter((id) => id !== teamId));
+    } else if (sureLosers.length < (surePickConfig?.sureLoserCount ?? 0)) {
+      setSureLosers((prev) => [...prev, teamId]);
     }
   };
 
@@ -237,11 +278,11 @@ export default function BracketScreen() {
         prev.map((b) => (b.id === bracket.id ? bracket : b))
       );
 
-      // Also submit sure picks if enabled
-      if (surePicksEnabled) {
+      // Also submit sure picks if either is enabled
+      if (sureWinnersEnabled || sureLosersEnabled) {
         await apiPost(`/groups/${selectedGroupId}/bracket/${activeBracketId}/sure-picks`, {
-          sureWinners,
-          sureLosers,
+          sureWinners: sureWinnersEnabled ? sureWinners : [],
+          sureLosers: sureLosersEnabled ? sureLosers : [],
         });
       }
 
@@ -302,8 +343,10 @@ export default function BracketScreen() {
     );
   }
 
-  const isSurePicksTab = activeTab === "SURE_PICKS";
-  const activeRound: Round = isSurePicksTab ? "R64" : (activeTab as Round);
+  const isSureWinnersTab = activeTab === "SURE_WINNERS";
+  const isSureLosersTab = activeTab === "SURE_LOSERS";
+  const isSureTab = isSureWinnersTab || isSureLosersTab;
+  const activeRound: Round = isSureTab ? "R64" : (activeTab as Round);
   const currentGames = roundGames[activeRound] || [];
 
   // Build bracket game list data
@@ -321,14 +364,17 @@ export default function BracketScreen() {
     }
   }
 
-  const progress = isSurePicksTab
+  const progress = isSureWinnersTab
     ? {
-        picked: sureWinners.length + sureLosers.length,
-        total:
-          (surePickConfig?.sureWinnerCount ?? 0) +
-          (surePickConfig?.sureLoserCount ?? 0),
+        picked: sureWinners.length,
+        total: surePickConfig?.sureWinnerCount ?? 0,
       }
-    : roundProgress(activeRound, tournament.games, picks);
+    : isSureLosersTab
+      ? {
+          picked: sureLosers.length,
+          total: surePickConfig?.sureLoserCount ?? 0,
+        }
+      : roundProgress(activeRound, tournament.games, picks);
 
   return (
     <View style={styles.container}>
@@ -390,7 +436,7 @@ export default function BracketScreen() {
         )}
       </View>
 
-      {/* Round tabs + Sure Picks tab */}
+      {/* Round tabs + Sure Winner/Loser tabs */}
       <View style={styles.roundTabs}>
         {ROUND_ORDER.map((round) => {
           const rp = roundProgress(round, tournament.games, picks);
@@ -414,26 +460,45 @@ export default function BracketScreen() {
             </TouchableOpacity>
           );
         })}
-        {surePicksEnabled && (
+        {sureWinnersEnabled && (
           <TouchableOpacity
             style={[
               styles.roundTab,
-              isSurePicksTab && styles.roundTabActive,
+              isSureWinnersTab && styles.roundTabActive,
             ]}
-            onPress={() => setActiveTab("SURE_PICKS")}
+            onPress={() => setActiveTab("SURE_WINNERS")}
           >
             <Text
               style={[
                 styles.roundTabText,
-                isSurePicksTab && styles.roundTabTextActive,
-                sureWinners.length + sureLosers.length ===
-                  (surePickConfig?.sureWinnerCount ?? 0) +
-                    (surePickConfig?.sureLoserCount ?? 0) &&
-                  sureWinners.length + sureLosers.length > 0 &&
+                isSureWinnersTab && styles.roundTabTextActive,
+                sureWinners.length === (surePickConfig?.sureWinnerCount ?? 0) &&
+                  sureWinners.length > 0 &&
                   styles.roundTabTextComplete,
               ]}
             >
-              Sure
+              Sure W
+            </Text>
+          </TouchableOpacity>
+        )}
+        {sureLosersEnabled && (
+          <TouchableOpacity
+            style={[
+              styles.roundTab,
+              isSureLosersTab && styles.roundTabActive,
+            ]}
+            onPress={() => setActiveTab("SURE_LOSERS")}
+          >
+            <Text
+              style={[
+                styles.roundTabText,
+                isSureLosersTab && styles.roundTabTextActive,
+                sureLosers.length === (surePickConfig?.sureLoserCount ?? 0) &&
+                  sureLosers.length > 0 &&
+                  styles.roundTabTextComplete,
+              ]}
+            >
+              Sure L
             </Text>
           </TouchableOpacity>
         )}
@@ -442,8 +507,8 @@ export default function BracketScreen() {
       {/* Progress bar */}
       <View style={styles.progressRow}>
         <Text style={styles.progressText}>
-          {isSurePicksTab
-            ? `${sureWinners.length}W / ${sureLosers.length}L`
+          {isSureTab
+            ? `${progress.picked}/${progress.total}`
             : `${progress.picked}/${progress.total} picks`}
         </Text>
         <View style={styles.progressBar}>
@@ -468,11 +533,11 @@ export default function BracketScreen() {
             Tap "+" above to create your first bracket
           </Text>
         </View>
-      ) : isSurePicksTab ? (
-        /* Sure Picks list */
+      ) : isSureWinnersTab ? (
+        /* Sure Winners list — only teams picked to win in R64 */
         <FlatList
-          data={teamsByRegion}
-          keyExtractor={(item, idx) =>
+          data={sureWinnerTeams}
+          keyExtractor={(item) =>
             item.type === "header" ? `h_${item.region}` : item.team.id
           }
           renderItem={({ item }) => {
@@ -482,31 +547,69 @@ export default function BracketScreen() {
               );
             }
             const team = item.team;
-            const state = sureWinners.includes(team.id)
-              ? "winner"
-              : sureLosers.includes(team.id)
-                ? "loser"
-                : "none";
+            const state = sureWinners.includes(team.id) ? "winner" : "none";
             return (
               <SurePickCard
                 team={team}
-                state={state as "none" | "winner" | "loser"}
-                onToggle={handleSurePickToggle}
+                state={state}
+                onToggle={handleSureWinnerToggle}
               />
             );
           }}
           contentContainerStyle={styles.listContent}
           ListHeaderComponent={
-            <Text style={styles.surePickHint}>
-              Tap to cycle: Sure Winner → Sure Loser → None
-            </Text>
+            sureWinnerTeams.length === 0 ? (
+              <Text style={styles.surePickHint}>
+                Fill out your R64 picks first — teams you pick to win will appear here
+              </Text>
+            ) : (
+              <Text style={styles.surePickHint}>
+                Tap to select your sure winners
+              </Text>
+            )
+          }
+        />
+      ) : isSureLosersTab ? (
+        /* Sure Losers list — only teams picked to lose in R64 */
+        <FlatList
+          data={sureLoserTeams}
+          keyExtractor={(item) =>
+            item.type === "header" ? `h_${item.region}` : item.team.id
+          }
+          renderItem={({ item }) => {
+            if (item.type === "header") {
+              return (
+                <Text style={styles.regionHeader}>{item.region}</Text>
+              );
+            }
+            const team = item.team;
+            const state = sureLosers.includes(team.id) ? "loser" : "none";
+            return (
+              <SurePickCard
+                team={team}
+                state={state}
+                onToggle={handleSureLoserToggle}
+              />
+            );
+          }}
+          contentContainerStyle={styles.listContent}
+          ListHeaderComponent={
+            sureLoserTeams.length === 0 ? (
+              <Text style={styles.surePickHint}>
+                Fill out your R64 picks first — teams you pick to lose will appear here
+              </Text>
+            ) : (
+              <Text style={styles.surePickHint}>
+                Tap to select your sure losers
+              </Text>
+            )
           }
         />
       ) : (
         /* Games list */
         <FlatList
           data={gameListData}
-          keyExtractor={(item, idx) =>
+          keyExtractor={(item) =>
             item.type === "header" ? `h_${item.region}` : item.game.id
           }
           renderItem={({ item }) => {
@@ -544,6 +647,23 @@ export default function BracketScreen() {
       )}
     </View>
   );
+}
+
+function buildRegionList(teams: Team[]) {
+  const regions = [...new Set(teams.map((t) => t.region))];
+  const result: ({ type: "header"; region: string } | { type: "team"; team: Team })[] = [];
+  for (const region of regions) {
+    const regionTeams = teams
+      .filter((t) => t.region === region)
+      .sort((a, b) => a.seed - b.seed);
+    if (regionTeams.length > 0) {
+      result.push({ type: "header", region });
+      for (const team of regionTeams) {
+        result.push({ type: "team", team });
+      }
+    }
+  }
+  return result;
 }
 
 const styles = StyleSheet.create({
