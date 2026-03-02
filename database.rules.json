@@ -1,0 +1,45 @@
+{
+  "rules": {
+    "users": {
+      "$uid": {
+        ".read": "auth !== null && auth.uid === $uid",
+        ".write": "auth !== null && auth.uid === $uid"
+      }
+    },
+    "groups": {
+      "$groupId": {
+        ".read": "auth !== null && root.child('groupMembers').child($groupId).child(auth.uid).exists()",
+        ".write": false
+      }
+    },
+    "groupMembers": {
+      "$groupId": {
+        ".read": "auth !== null && data.child(auth.uid).exists()"
+      }
+    },
+    "userGroups": {
+      "$uid": {
+        ".read": "auth !== null && auth.uid === $uid"
+      }
+    },
+    "brackets": {
+      "$groupId": {
+        "$uid": {
+          ".read": "auth !== null && root.child('groupMembers').child($groupId).child(auth.uid).exists()",
+          ".write": false
+        }
+      }
+    },
+    "scores": {
+      "$groupId": {
+        ".read": "auth !== null && root.child('groupMembers').child($groupId).child(auth.uid).exists()"
+      }
+    },
+    "tournaments": {
+      ".read": "auth !== null"
+    },
+    "teams": {
+      ".read": "auth !== null"
+    }
+  }
+}

@@ -1,0 +1,40 @@
+import { Slot, useRouter, useSegments } from "expo-router";
+import { useEffect } from "react";
+import { View } from "react-native";
+import { AuthProvider, useAuth } from "../src/contexts/AuthContext";
+import { GroupProvider } from "../src/contexts/GroupContext";
+import { colors } from "../src/theme";
+
+function AuthGate() {
+  const { firebaseUser, profile, isLoading } = useAuth();
+  const segments = useSegments();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (isLoading) return;
+
+    const inAuthGroup = segments[0] === "(auth)";
+
+    if (!firebaseUser && !inAuthGroup) {
+      router.replace("/(auth)/sign-in");
+    } else if (firebaseUser && !profile && segments.join("/") !== "(auth)/profile-setup") {
+      router.replace("/(auth)/profile-setup");
+    } else if (firebaseUser && profile && inAuthGroup) {
+      router.replace("/(main)/groups");
+    }
+  }, [firebaseUser, profile, isLoading, segments]);
+
+  return <Slot />;
+}
+
+export default function RootLayout() {
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      <AuthProvider>
+        <GroupProvider>
+          <AuthGate />
+        </GroupProvider>
+      </AuthProvider>
+    </View>
+  );
+}

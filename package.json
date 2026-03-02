@@ -1,0 +1,14 @@
+{
+  "name": "madness",
+  "private": true,
+  "workspaces": [
+    "projects/*"
+  ],
+  "scripts": {
+    "dev1": "rm -rf projects/server/shared && cp -r projects/shared projects/server/shared && yarn workspace @madness/server build && concurrently \"yarn workspace @madness/server tsc --watch --preserveWatchOutput\" \"yarn workspace @madness/server nodemon dist/dev.js\"",
+    "dev2": "yarn workspace @madness/app start"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1"
+  }
+}

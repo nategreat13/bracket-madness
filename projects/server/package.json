@@ -1,0 +1,25 @@
+{
+  "name": "@madness/server",
+  "version": "1.0.0",
+  "private": true,
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "serve": "firebase emulators:start --only functions",
+    "deploy": "yarn build && firebase deploy --only functions"
+  },
+  "dependencies": {
+    "@madness/shared": "file:./shared",
+    "cors": "^2.8.6",
+    "express": "^5.2.1",
+    "firebase-admin": "^13.6.1",
+    "firebase-functions": "^7.0.5"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "dotenv": "^17.3.1",
+    "nodemon": "^3.1.11",
+    "typescript": "^5.9.3"
+  }
+}

@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.expo/
+*.tsbuildinfo
+projects/server/shared/
+.secret.local
+service-account.json
+.claude/
