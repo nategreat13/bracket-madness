@@ -4,32 +4,39 @@ import { db } from "../firebase";
 
 export const bracketsRouter = Router({ mergeParams: true });
 
-// POST /groups/:id/bracket — submit/update bracket
+// POST /groups/:id/bracket — submit/update bracket (allows partial saves)
 bracketsRouter.post("/", async (req: Request<{ id: string }>, res: Response) => {
   const { uid } = req as AuthenticatedRequest;
   const userId = `user_${uid}`;
   const groupId = req.params.id;
   const { picks } = req.body;
 
-  if (!picks) {
-    res.status(400).json({ error: "picks are required" });
-    return;
+  const existing = await db.ref(`brackets/${groupId}/${userId}`).get();
+
+  if (existing.exists()) {
+    // Update existing bracket — merge picks without wiping other fields
+    await db.ref(`brackets/${groupId}/${userId}`).update({
+      picks: picks || {},
+      submittedAt: Date.now(),
+    });
+  } else {
+    // Create new bracket
+    const bracket = {
+      userId,
+      groupId,
+      picks: picks || {},
+      sureWinners: [],
+      sureLosers: [],
+      repicksUsed: 0,
+      repicks: {},
+      submittedAt: Date.now(),
+      lockedAt: null,
+    };
+    await db.ref(`brackets/${groupId}/${userId}`).set(bracket);
   }
 
-  const bracket = {
-    userId,
-    groupId,
-    picks,
-    sureWinners: [],
-    sureLosers: [],
-    repicksUsed: 0,
-    repicks: {},
-    submittedAt: Date.now(),
-    lockedAt: null,
-  };
-
-  await db.ref(`brackets/${groupId}/${userId}`).set(bracket);
-  res.json({ bracket });
+  const snap = await db.ref(`brackets/${groupId}/${userId}`).get();
+  res.json({ bracket: snap.val() });
 });
 
 // GET /groups/:id/bracket — get user's bracket
@@ -61,8 +68,8 @@ bracketsRouter.get("s", async (req: Request<{ id: string }>, res: Response) => {
   res.json({ brackets });
 });
 
-// POST /groups/:id/sure-picks — submit sure winners/losers
-bracketsRouter.post("/../sure-picks", async (req: Request<{ id: string }>, res: Response) => {
+// POST /groups/:id/bracket/sure-picks — submit sure winners/losers
+bracketsRouter.post("/sure-picks", async (req: Request<{ id: string }>, res: Response) => {
   const { uid } = req as AuthenticatedRequest;
   const userId = `user_${uid}`;
   const groupId = req.params.id;
@@ -81,8 +88,8 @@ bracketsRouter.post("/../sure-picks", async (req: Request<{ id: string }>, res: 
   res.json({ sureWinners, sureLosers });
 });
 
-// POST /groups/:id/repicks — submit repicks
-bracketsRouter.post("/../repicks", async (req: Request<{ id: string }>, res: Response) => {
+// POST /groups/:id/bracket/repicks — submit repicks
+bracketsRouter.post("/repicks", async (req: Request<{ id: string }>, res: Response) => {
   const { uid } = req as AuthenticatedRequest;
   const userId = `user_${uid}`;
   const groupId = req.params.id;

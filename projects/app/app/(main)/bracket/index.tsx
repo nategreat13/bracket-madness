@@ -201,13 +201,13 @@ export default function BracketScreen() {
 
       // Also submit sure picks if enabled
       if (surePicksEnabled) {
-        await apiPost(`/groups/${selectedGroupId}/sure-picks`, {
+        await apiPost(`/groups/${selectedGroupId}/bracket/sure-picks`, {
           sureWinners,
           sureLosers,
         });
       }
 
-      Alert.alert("Saved", "Your bracket has been submitted!");
+      Alert.alert("Saved", "Your bracket has been saved!");
     } catch (e: any) {
       Alert.alert("Error", e.message || "Failed to submit bracket");
     } finally {
@@ -458,7 +458,7 @@ export default function BracketScreen() {
       {/* Submit button */}
       <View style={styles.footer}>
         <Button
-          title={existingBracket ? "Update Bracket" : "Submit Bracket"}
+          title="Save Bracket"
           onPress={handleSubmit}
           loading={saving}
         />
