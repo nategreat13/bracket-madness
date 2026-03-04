@@ -1,5 +1,14 @@
 import type { UserBracket, BracketPick } from '../models/bracket';
 
+export interface CreateBracketRequest {
+  name?: string;
+}
+
+export interface UpdateBracketRequest {
+  name?: string;
+  picks?: Record<string, BracketPick>;
+}
+
 export interface SubmitBracketRequest {
   picks: Record<string, BracketPick>;
   bracketId?: string;

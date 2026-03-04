@@ -54,18 +54,23 @@ scoringRouter.post("/", async (req: Request<{ id: string }>, res: Response) => {
   }
   const tournament = tournamentSnap.val();
 
-  const bracketsSnap = await db.ref(`brackets/${groupId}`).get();
-  if (!bracketsSnap.exists()) {
+  const indexSnap = await db.ref(`groupBrackets/${groupId}`).get();
+  if (!indexSnap.exists()) {
     res.json({ message: "No brackets to score" });
     return;
   }
 
-  const allUserBrackets = bracketsSnap.val();
+  const allUsers = indexSnap.val();
   const updates: Record<string, unknown> = {};
 
-  // Double-nested: brackets/{groupId}/{userId}/{bracketId}
-  for (const [userId, userBrackets] of Object.entries(allUserBrackets) as [string, any][]) {
-    for (const [bracketId, bracket] of Object.entries(userBrackets) as [string, any][]) {
+  // groupBrackets/{groupId}/{userId}/{bracketId}: true
+  for (const [userId, userBracketIds] of Object.entries(allUsers) as [string, any][]) {
+    const bracketIds = Object.keys(userBracketIds);
+    for (const bracketId of bracketIds) {
+      const bracketSnap = await db.ref(`brackets/${userId}/${bracketId}`).get();
+      if (!bracketSnap.exists()) continue;
+      const bracket = bracketSnap.val();
+
       const bracketScore = calculateBracketScore(
         bracket.picks,
         tournament.games,

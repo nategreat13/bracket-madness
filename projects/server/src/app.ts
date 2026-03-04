@@ -2,7 +2,7 @@ import express from "express";
 import cors from "cors";
 import { authRouter } from "./routes/auth";
 import { groupsRouter } from "./routes/groups";
-import { bracketsRouter } from "./routes/brackets";
+import { standaloneBracketsRouter } from "./routes/brackets";
 import { scoringRouter } from "./routes/scoring";
 import { propsRouter } from "./routes/props";
 import { tournamentRouter } from "./routes/tournament";
@@ -37,6 +37,7 @@ app.get("/diagnostics/logs", (_req, res) => {
 
 app.use("/auth", authRouter);
 app.use("/groups", groupsRouter);
+app.use("/brackets", standaloneBracketsRouter);
 app.use("/tournament", tournamentRouter);
 
 export { app };

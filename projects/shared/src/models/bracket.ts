@@ -7,7 +7,7 @@ export interface UserBracket {
   id: string;
   name: string;
   userId: string;
-  groupId: string;
+  groupId: string | null;
   picks: Record<string, BracketPick>;
   sureWinners: string[];
   sureLosers: string[];

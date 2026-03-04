@@ -9,7 +9,8 @@ export default function BracketLayout() {
         headerTintColor: colors.text,
       }}
     >
-      <Stack.Screen name="index" options={{ title: "My Bracket" }} />
+      <Stack.Screen name="index" options={{ title: "My Brackets" }} />
+      <Stack.Screen name="[id]" options={{ title: "Edit Bracket" }} />
     </Stack>
   );
 }

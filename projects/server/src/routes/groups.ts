@@ -190,6 +190,105 @@ groupsRouter.get("/:id/members", async (req, res) => {
   res.json({ members: members.filter(Boolean) });
 });
 
+// POST /groups/:id/brackets/add — assign bracket to group
+groupsRouter.post("/:id/brackets/add", async (req, res) => {
+  const { uid } = req as AuthenticatedRequest;
+  const userId = `user_${uid}`;
+  const groupId = req.params.id;
+  const { bracketId } = req.body;
+
+  if (!bracketId) {
+    res.status(400).json({ error: "bracketId is required" });
+    return;
+  }
+
+  // Verify membership
+  const isMember = await db.ref(`groupMembers/${groupId}/${userId}`).get();
+  if (!isMember.exists()) {
+    res.status(403).json({ error: "Not a member of this group" });
+    return;
+  }
+
+  // Verify bracket exists and belongs to user
+  const bracketRef = db.ref(`brackets/${userId}/${bracketId}`);
+  const bracketSnap = await bracketRef.get();
+  if (!bracketSnap.exists()) {
+    res.status(404).json({ error: "Bracket not found" });
+    return;
+  }
+
+  const bracket = bracketSnap.val();
+  if (bracket.groupId) {
+    res.status(400).json({ error: "Bracket is already assigned to a group" });
+    return;
+  }
+
+  // Check maxBracketsPerUser limit
+  const groupSnap = await db.ref(`groups/${groupId}`).get();
+  const group = groupSnap.val();
+  const maxBrackets = group.maxBracketsPerUser || 1;
+
+  const existingSnap = await db.ref(`groupBrackets/${groupId}/${userId}`).get();
+  const existingCount = existingSnap.exists() ? Object.keys(existingSnap.val()).length : 0;
+
+  if (existingCount >= maxBrackets) {
+    res.status(400).json({ error: `Maximum of ${maxBrackets} bracket(s) allowed` });
+    return;
+  }
+
+  // Assign bracket to group
+  await Promise.all([
+    bracketRef.update({ groupId }),
+    db.ref(`groupBrackets/${groupId}/${userId}/${bracketId}`).set(true),
+  ]);
+
+  const updated = await bracketRef.get();
+  res.json({ bracket: updated.val() });
+});
+
+// POST /groups/:id/brackets/remove — unassign bracket from group
+groupsRouter.post("/:id/brackets/remove", async (req, res) => {
+  const { uid } = req as AuthenticatedRequest;
+  const userId = `user_${uid}`;
+  const groupId = req.params.id;
+  const { bracketId } = req.body;
+
+  if (!bracketId) {
+    res.status(400).json({ error: "bracketId is required" });
+    return;
+  }
+
+  const bracketRef = db.ref(`brackets/${userId}/${bracketId}`);
+  const bracketSnap = await bracketRef.get();
+  if (!bracketSnap.exists()) {
+    res.status(404).json({ error: "Bracket not found" });
+    return;
+  }
+
+  const bracket = bracketSnap.val();
+  if (bracket.groupId !== groupId) {
+    res.status(400).json({ error: "Bracket is not assigned to this group" });
+    return;
+  }
+
+  // Remove from group and clean up sure picks / repicks
+  await Promise.all([
+    bracketRef.update({
+      groupId: null,
+      sureWinners: [],
+      sureLosers: [],
+      repicksUsed: 0,
+      repicks: {},
+    }),
+    db.ref(`groupBrackets/${groupId}/${userId}/${bracketId}`).remove(),
+    db.ref(`surePicks/${groupId}/${userId}/${bracketId}`).remove(),
+    db.ref(`repicks/${groupId}/${userId}/${bracketId}`).remove(),
+  ]);
+
+  const updated = await bracketRef.get();
+  res.json({ bracket: updated.val() });
+});
+
 // Mount sub-routes for group-specific resources
 groupsRouter.use("/:id/bracket", bracketsRouter);
 groupsRouter.use("/:id/score", scoringRouter);
