@@ -177,7 +177,7 @@ export default function GroupDetail() {
               {tab === "leaderboard"
                 ? "Leaderboard"
                 : tab === "brackets"
-                  ? "Brackets"
+                  ? "My Brackets"
                   : "Settings"}
             </Text>
           </TouchableOpacity>
