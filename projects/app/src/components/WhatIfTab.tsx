@@ -1,0 +1,346 @@
+import React, { useState } from "react";
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  ActivityIndicator,
+} from "react-native";
+import type {
+  Group,
+  Tournament,
+  UserBracket,
+  LeaderboardEntry,
+  WhatIfProbabilityResponse,
+} from "@madness/shared";
+import { colors, fontSize, spacing, borderRadius } from "../theme";
+import { ROUND_ORDER } from "../utils/bracket-utils";
+import { useWhatIfSimulator, type BracketEntry } from "../hooks/useWhatIfSimulator";
+import { Button } from "./Button";
+import { SectionCard } from "./SectionCard";
+import { ProbabilityResults } from "./ProbabilityResults";
+import { apiGet } from "../services/api";
+import type { Round } from "@madness/shared";
+
+const ROUND_LABELS: Record<Round, string> = {
+  R64: "R64",
+  R32: "R32",
+  S16: "Sweet 16",
+  E8: "Elite 8",
+  F4: "Final 4",
+  CHAMPIONSHIP: "Final",
+};
+
+interface Props {
+  group: Group;
+  tournament: Tournament;
+  allBrackets: UserBracket[];
+  currentEntries: LeaderboardEntry[];
+  userId: string;
+}
+
+export function WhatIfTab({
+  group,
+  tournament,
+  allBrackets,
+  currentEntries,
+  userId,
+}: Props) {
+  const bracketEntries: BracketEntry[] = allBrackets.map(b => {
+    const entry = currentEntries.find(e => e.bracketId === b.id);
+    return {
+      userId: b.userId,
+      displayName: entry?.displayName || "Unknown",
+      bracketId: b.id,
+      bracketName: b.name,
+      bracket: b,
+      surePickScore: entry?.surePickScore || 0,
+      propScore: entry?.propScore || 0,
+      currentScore: entry?.totalScore || 0,
+    };
+  });
+
+  const {
+    whatIfPicks,
+    whatIfMatchups,
+    remainingByRound,
+    simulatedLeaderboard,
+    setWhatIfWinner,
+    clearWhatIf,
+  } = useWhatIfSimulator(
+    tournament.games,
+    tournament.teams,
+    group.scoringMatrix,
+    bracketEntries
+  );
+
+  const roundsWithGames = ROUND_ORDER.filter(r => remainingByRound[r]?.length > 0);
+  const [selectedRound, setSelectedRound] = useState<Round>(roundsWithGames[0] || "R64");
+  const [probData, setProbData] = useState<WhatIfProbabilityResponse | null>(null);
+  const [probLoading, setProbLoading] = useState(false);
+
+  const roundGames = remainingByRound[selectedRound] || [];
+
+  const handleCalculateProbabilities = async () => {
+    setProbLoading(true);
+    try {
+      const data = await apiGet<WhatIfProbabilityResponse>(
+        `/groups/${group.id}/probabilities`
+      );
+      setProbData(data);
+    } catch {
+      // ignore
+    } finally {
+      setProbLoading(false);
+    }
+  };
+
+  if (roundsWithGames.length === 0) {
+    return (
+      <View style={styles.empty}>
+        <Text style={styles.emptyText}>All games have been decided.</Text>
+      </View>
+    );
+  }
+
+  return (
+    <ScrollView contentContainerStyle={styles.container}>
+      {/* Round tabs */}
+      <View style={styles.roundBar}>
+        {roundsWithGames.map(round => (
+          <TouchableOpacity
+            key={round}
+            style={[styles.roundTab, selectedRound === round && styles.roundTabActive]}
+            onPress={() => setSelectedRound(round)}
+          >
+            <Text
+              style={[styles.roundTabText, selectedRound === round && styles.roundTabTextActive]}
+            >
+              {ROUND_LABELS[round]}
+            </Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+
+      {/* Game cards for selected round */}
+      <SectionCard title={ROUND_LABELS[selectedRound]}>
+        {roundGames.map(game => {
+          const matchup = whatIfMatchups[game.id];
+          const topTeam = matchup?.topTeamId ? tournament.teams[matchup.topTeamId] : null;
+          const bottomTeam = matchup?.bottomTeamId ? tournament.teams[matchup.bottomTeamId] : null;
+          const picked = whatIfPicks[game.id];
+
+          return (
+            <View key={game.id} style={styles.gameCard}>
+              <TouchableOpacity
+                style={[
+                  styles.teamRow,
+                  picked === topTeam?.id && styles.teamSelected,
+                ]}
+                onPress={() => topTeam && setWhatIfWinner(game.id, topTeam.id)}
+                disabled={!topTeam}
+              >
+                <Text style={styles.seed}>{topTeam?.seed ?? "?"}</Text>
+                <Text style={[styles.teamName, !topTeam && styles.tbd]}>
+                  {topTeam?.name ?? "TBD"}
+                </Text>
+                {picked === topTeam?.id && <Text style={styles.checkmark}>W</Text>}
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[
+                  styles.teamRow,
+                  picked === bottomTeam?.id && styles.teamSelected,
+                ]}
+                onPress={() => bottomTeam && setWhatIfWinner(game.id, bottomTeam.id)}
+                disabled={!bottomTeam}
+              >
+                <Text style={styles.seed}>{bottomTeam?.seed ?? "?"}</Text>
+                <Text style={[styles.teamName, !bottomTeam && styles.tbd]}>
+                  {bottomTeam?.name ?? "TBD"}
+                </Text>
+                {picked === bottomTeam?.id && <Text style={styles.checkmark}>W</Text>}
+              </TouchableOpacity>
+            </View>
+          );
+        })}
+      </SectionCard>
+
+      {/* Reset button */}
+      {Object.keys(whatIfPicks).length > 0 && (
+        <Button
+          title="Reset What-If"
+          onPress={clearWhatIf}
+          variant="outline"
+          style={{ marginBottom: spacing.md }}
+        />
+      )}
+
+      {/* Simulated leaderboard */}
+      <SectionCard title="Simulated Leaderboard">
+        {simulatedLeaderboard.map(entry => {
+          const isOwn = entry.userId === userId;
+          return (
+            <View
+              key={entry.bracketId}
+              style={[styles.lbRow, isOwn && styles.lbRowOwn]}
+            >
+              <Text style={styles.lbRank}>{entry.rank}</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.lbName}>{entry.displayName}</Text>
+                <Text style={styles.lbBracketName}>{entry.bracketName}</Text>
+              </View>
+              <View style={styles.lbScoreCol}>
+                <Text style={styles.lbScore}>{entry.simulatedScore}</Text>
+                {entry.delta !== 0 && (
+                  <Text style={[styles.lbDelta, entry.delta > 0 ? styles.deltaUp : styles.deltaDown]}>
+                    {entry.delta > 0 ? "+" : ""}{entry.delta}
+                  </Text>
+                )}
+              </View>
+            </View>
+          );
+        })}
+        {simulatedLeaderboard.length === 0 && (
+          <Text style={styles.emptyText}>No brackets to show</Text>
+        )}
+      </SectionCard>
+
+      {/* Probability calculator */}
+      <Button
+        title="Calculate Win Probabilities"
+        onPress={handleCalculateProbabilities}
+        loading={probLoading}
+        variant="secondary"
+        style={{ marginBottom: spacing.md }}
+      />
+
+      {probData && <ProbabilityResults data={probData} />}
+
+      <View style={{ height: spacing.xxl }} />
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    padding: spacing.md,
+  },
+  empty: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    padding: spacing.xl,
+  },
+  emptyText: {
+    color: colors.textMuted,
+    fontSize: fontSize.sm,
+    fontStyle: "italic",
+    textAlign: "center",
+  },
+  roundBar: {
+    flexDirection: "row",
+    marginBottom: spacing.md,
+    backgroundColor: colors.surface,
+    borderRadius: borderRadius.md,
+    padding: 3,
+  },
+  roundTab: {
+    flex: 1,
+    alignItems: "center",
+    paddingVertical: spacing.sm,
+    borderRadius: borderRadius.sm,
+  },
+  roundTabActive: {
+    backgroundColor: colors.surfaceLight,
+  },
+  roundTabText: {
+    color: colors.textMuted,
+    fontSize: fontSize.xs,
+    fontWeight: "600",
+  },
+  roundTabTextActive: {
+    color: colors.text,
+  },
+  gameCard: {
+    marginBottom: spacing.sm,
+    borderRadius: borderRadius.sm,
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  teamRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.md,
+    backgroundColor: colors.bg,
+  },
+  teamSelected: {
+    backgroundColor: colors.surfaceLight,
+  },
+  seed: {
+    color: colors.textMuted,
+    fontSize: fontSize.xs,
+    fontWeight: "700",
+    width: 24,
+  },
+  teamName: {
+    color: colors.text,
+    fontSize: fontSize.sm,
+    flex: 1,
+  },
+  tbd: {
+    color: colors.textMuted,
+    fontStyle: "italic",
+  },
+  checkmark: {
+    color: colors.accent,
+    fontSize: fontSize.sm,
+    fontWeight: "700",
+  },
+  lbRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: spacing.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  lbRowOwn: {
+    backgroundColor: colors.surfaceLight,
+    marginHorizontal: -spacing.md,
+    paddingHorizontal: spacing.md,
+  },
+  lbRank: {
+    color: colors.accent,
+    fontSize: fontSize.md,
+    fontWeight: "700",
+    width: 32,
+  },
+  lbName: {
+    color: colors.text,
+    fontSize: fontSize.sm,
+  },
+  lbBracketName: {
+    color: colors.textMuted,
+    fontSize: fontSize.xs,
+  },
+  lbScoreCol: {
+    alignItems: "flex-end",
+  },
+  lbScore: {
+    color: colors.primary,
+    fontSize: fontSize.md,
+    fontWeight: "700",
+  },
+  lbDelta: {
+    fontSize: fontSize.xs,
+  },
+  deltaUp: {
+    color: colors.success,
+  },
+  deltaDown: {
+    color: colors.error,
+  },
+});

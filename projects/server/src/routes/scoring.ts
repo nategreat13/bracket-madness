@@ -1,6 +1,7 @@
 import { Router, Request, Response } from "express";
 import { db } from "../firebase";
 import { calculateBracketScore, calculateSurePickScore, calculateTotalScore } from "../services/scoring";
+import { computeProbabilities } from "../services/what-if";
 
 export const scoringRouter = Router({ mergeParams: true });
 
@@ -96,4 +97,73 @@ scoringRouter.post("/", async (req: Request<{ id: string }>, res: Response) => {
 
   await db.ref(`scores/${groupId}`).set(updates);
   res.json({ message: "Scoring complete", scores: updates });
+});
+
+// GET /groups/:id/probabilities — scenario probability calculator
+scoringRouter.get("/../probabilities", async (req: Request<{ id: string }>, res: Response) => {
+  const groupId = req.params.id;
+
+  const groupSnap = await db.ref(`groups/${groupId}`).get();
+  if (!groupSnap.exists()) {
+    res.status(404).json({ error: "Group not found" });
+    return;
+  }
+  const group = groupSnap.val();
+
+  const tournamentSnap = await db.ref(`tournaments/${group.tournamentId}`).get();
+  if (!tournamentSnap.exists()) {
+    res.status(404).json({ error: "Tournament not found" });
+    return;
+  }
+  const tournament = tournamentSnap.val();
+
+  const indexSnap = await db.ref(`groupBrackets/${groupId}`).get();
+  if (!indexSnap.exists()) {
+    res.json({ probabilities: [], remainingGames: 0, totalScenarios: 0, method: 'brute_force' });
+    return;
+  }
+
+  // Load current scores
+  const scoresSnap = await db.ref(`scores/${groupId}`).get();
+  const currentScores = scoresSnap.exists() ? scoresSnap.val() : {};
+
+  const allUsers = indexSnap.val();
+  const bracketInputs: any[] = [];
+
+  await Promise.all(
+    Object.entries(allUsers).map(async ([userId, userBracketIds]: [string, any]) => {
+      const bracketIds = Object.keys(userBracketIds);
+      const userSnap = await db.ref(`users/${userId}`).get();
+      const displayName = userSnap.exists() ? userSnap.val().displayName || "Unknown" : "Unknown";
+
+      await Promise.all(
+        bracketIds.map(async (bracketId) => {
+          const bracketSnap = await db.ref(`brackets/${userId}/${bracketId}`).get();
+          if (!bracketSnap.exists()) return;
+          const bracket = bracketSnap.val();
+
+          const scoreData = currentScores[bracketId] || {};
+          bracketInputs.push({
+            userId,
+            displayName,
+            bracketId,
+            bracketName: bracket.name || "Bracket",
+            bracket,
+            currentScore: scoreData.totalScore || 0,
+            surePickScore: scoreData.surePickScore || 0,
+            propScore: scoreData.propScore || 0,
+          });
+        })
+      );
+    })
+  );
+
+  const result = computeProbabilities(
+    bracketInputs,
+    tournament.games,
+    tournament.teams,
+    group.scoringMatrix
+  );
+
+  res.json(result);
 });

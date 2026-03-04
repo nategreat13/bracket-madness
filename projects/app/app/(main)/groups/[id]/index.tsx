@@ -22,11 +22,14 @@ import type {
   GetGroupResponse,
   UserBracket,
   GetUserBracketsResponse,
+  GetAllBracketsResponse,
   LeaderboardEntry,
   LeaderboardResponse,
 } from "@madness/shared";
+import { useTournament } from "../../../../src/hooks/useTournament";
+import { WhatIfTab } from "../../../../src/components/WhatIfTab";
 
-type Tab = "leaderboard" | "brackets" | "settings";
+type Tab = "leaderboard" | "brackets" | "settings" | "whatif";
 
 export default function GroupDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -38,23 +41,29 @@ export default function GroupDetail() {
   const [group, setGroup] = useState<Group | null>(null);
   const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
   const [myBrackets, setMyBrackets] = useState<UserBracket[]>([]);
+  const [allBrackets, setAllBrackets] = useState<UserBracket[]>([]);
   const [creating, setCreating] = useState(false);
+  const { tournament } = useTournament();
 
   const isLeader = profile?.id === group?.leaderId;
 
   const fetchData = useCallback(async () => {
     if (!id) return;
     try {
-      const [{ group: g }, { entries: e }, { brackets }] = await Promise.all([
+      const [{ group: g }, { entries: e }, { brackets }, { brackets: all }] = await Promise.all([
         apiGet<GetGroupResponse>(`/groups/${id}`),
         apiGet<LeaderboardResponse>(`/groups/${id}/leaderboard`).catch(
           () => ({ entries: [] as LeaderboardEntry[] })
         ),
         apiGet<GetUserBracketsResponse>(`/groups/${id}/bracket`),
+        apiGet<GetAllBracketsResponse>(`/groups/${id}/brackets`).catch(
+          () => ({ brackets: [] as UserBracket[] })
+        ),
       ]);
       setGroup(g);
       setEntries(e);
       setMyBrackets(brackets);
+      setAllBrackets(all);
       navigation.setOptions({ title: g.name });
     } catch {
       // ignore
@@ -162,7 +171,11 @@ export default function GroupDetail() {
     <View style={styles.container}>
       {/* Top tabs */}
       <View style={styles.tabBar}>
-        {(["leaderboard", "brackets", "settings"] as const).map((tab) => (
+        {(
+          tournament?.status === "active"
+            ? (["leaderboard", "brackets", "whatif", "settings"] as const)
+            : (["leaderboard", "brackets", "settings"] as const)
+        ).map((tab) => (
           <TouchableOpacity
             key={tab}
             style={[styles.tab, activeTab === tab && styles.tabActive]}
@@ -178,7 +191,9 @@ export default function GroupDetail() {
                 ? "Leaderboard"
                 : tab === "brackets"
                   ? "My Brackets"
-                  : "Settings"}
+                  : tab === "whatif"
+                    ? "What If"
+                    : "Settings"}
             </Text>
           </TouchableOpacity>
         ))}
@@ -198,6 +213,14 @@ export default function GroupDetail() {
               params: { id: b.id },
             })
           }
+        />
+      ) : activeTab === "whatif" && tournament ? (
+        <WhatIfTab
+          group={group}
+          tournament={tournament}
+          allBrackets={allBrackets}
+          currentEntries={entries}
+          userId={profile?.id || ""}
         />
       ) : (
         <SettingsTab group={group} isLeader={isLeader} />
