@@ -17,12 +17,12 @@ import {
   gamesByRound,
   buildFeederMap,
   resolveMatchups,
+  resolveActualMatchups,
   roundProgress,
 } from "../../../src/utils/bracket-utils";
+import { useTournament } from "../../../src/hooks/useTournament";
 import { colors, fontSize, spacing, borderRadius } from "../../../src/theme";
 import type {
-  Tournament,
-  GetTournamentResponse,
   GetGroupResponse,
   Game,
   Team,
@@ -30,6 +30,7 @@ import type {
   BracketPick,
   UserBracket,
   SurePickConfig,
+  RepickConfig,
   GetUserBracketsResponse,
 } from "@madness/shared";
 
@@ -47,11 +48,12 @@ type ActiveTab = Round | "SURE_WINNERS" | "SURE_LOSERS";
 export default function BracketEditorScreen() {
   const { id: bracketId } = useLocalSearchParams<{ id: string }>();
   const navigation = useNavigation();
+  const { tournament, loading: tournamentLoading, error: tournamentError } = useTournament();
 
-  const [tournament, setTournament] = useState<Tournament | null>(null);
   const [surePickConfig, setSurePickConfig] = useState<SurePickConfig | null>(
     null
   );
+  const [repickConfig, setRepickConfig] = useState<RepickConfig | null>(null);
   const [bracket, setBracket] = useState<UserBracket | null>(null);
   const [picks, setPicks] = useState<Record<string, BracketPick>>({});
   const [sureWinners, setSureWinners] = useState<string[]>([]);
@@ -60,6 +62,10 @@ export default function BracketEditorScreen() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [repickMode, setRepickMode] = useState(false);
+  const [repickChanges, setRepickChanges] = useState<Record<string, BracketPick>>({});
+
+  const isLocked = tournament?.status !== "pre";
 
   const fetchData = async () => {
     if (!bracketId) return;
@@ -80,20 +86,16 @@ export default function BracketEditorScreen() {
       setSureLosers(found.sureLosers || []);
       navigation.setOptions({ title: found.name });
 
-      // Fetch tournament
-      const { tournament: t } = await apiGet<GetTournamentResponse>(
-        "/tournament"
-      );
-      setTournament(t);
-
-      // If bracket has a group, fetch surePickConfig
+      // If bracket has a group, fetch surePickConfig and repickConfig
       if (found.groupId) {
         const { group } = await apiGet<GetGroupResponse>(
           `/groups/${found.groupId}`
         );
         setSurePickConfig(group.surePickConfig);
+        setRepickConfig(group.repickConfig);
       } else {
         setSurePickConfig(null);
+        setRepickConfig(null);
       }
     } catch (e: any) {
       setError(e.message || "Could not load bracket data");
@@ -111,13 +113,15 @@ export default function BracketEditorScreen() {
     [tournament]
   );
 
-  const matchups = useMemo(
-    () =>
-      tournament
-        ? resolveMatchups(tournament.games, tournament.teams, picks, feederMap)
-        : {},
-    [tournament, picks, feederMap]
-  );
+  // In edit mode: resolve matchups from user picks
+  // In locked mode: resolve from actual game data
+  const matchups = useMemo(() => {
+    if (!tournament) return {};
+    if (isLocked) {
+      return resolveActualMatchups(tournament.games, tournament.teams);
+    }
+    return resolveMatchups(tournament.games, tournament.teams, picks, feederMap);
+  }, [tournament, isLocked, picks, feederMap]);
 
   const roundGames = useMemo(
     () => (tournament ? gamesByRound(tournament.games) : null),
@@ -174,7 +178,55 @@ export default function BracketEditorScreen() {
   const sureWinnersEnabled = surePickConfig?.sureWinnersEnabled ?? false;
   const sureLosersEnabled = surePickConfig?.sureLosersEnabled ?? false;
 
+  // Compute eliminated team IDs — any team that lost a completed game
+  const eliminatedTeamIds = useMemo(() => {
+    if (!tournament) return new Set<string>();
+    const eliminated = new Set<string>();
+    for (const game of Object.values(tournament.games)) {
+      if (game.status === "post" && game.winnerId) {
+        // The loser is whichever team isn't the winner
+        if (game.topTeamId && game.topTeamId !== game.winnerId) {
+          eliminated.add(game.topTeamId);
+        }
+        if (game.bottomTeamId && game.bottomTeamId !== game.winnerId) {
+          eliminated.add(game.bottomTeamId);
+        }
+      }
+    }
+    return eliminated;
+  }, [tournament]);
+
+  // Repick eligibility
+  const repickEligible = useMemo(() => {
+    if (!tournament || !bracket || !repickConfig?.enabled) return false;
+    if ((bracket.repicksUsed ?? 0) >= repickConfig.repickCount) return false;
+
+    const games = Object.values(tournament.games);
+    const r32Games = games.filter((g) => g.round === "R32");
+    const s16Games = games.filter((g) => g.round === "S16");
+
+    const allR32Complete = r32Games.length > 0 && r32Games.every((g) => g.status === "post");
+    const noS16Started = s16Games.every((g) => g.status === "pre");
+
+    return allR32Complete && noS16Started;
+  }, [tournament, bracket, repickConfig]);
+
   const handlePick = (gameId: string, teamId: string) => {
+    if (isLocked && !repickMode) return;
+
+    if (repickMode) {
+      // In repick mode, only allow picks on S16+ rounds
+      const game = tournament?.games[gameId];
+      if (!game || game.round === "R64" || game.round === "R32") return;
+
+      setRepickChanges((prev) => ({
+        ...prev,
+        [gameId]: { gameId, pickedTeamId: teamId },
+      }));
+      setPicks((prev) => ({ ...prev, [gameId]: { gameId, pickedTeamId: teamId } }));
+      return;
+    }
+
     setPicks((prev) => {
       const next = { ...prev, [gameId]: { gameId, pickedTeamId: teamId } };
 
@@ -241,7 +293,29 @@ export default function BracketEditorScreen() {
     }
   };
 
-  if (loading) {
+  const handleRepickSubmit = async () => {
+    if (!bracketId || !bracket?.groupId) return;
+    setSaving(true);
+    try {
+      await apiPost(
+        `/groups/${bracket.groupId}/bracket/${bracketId}/repicks`,
+        { picks: repickChanges }
+      );
+      setRepickMode(false);
+      setRepickChanges({});
+      // Refresh bracket data
+      await fetchData();
+      Alert.alert("Saved", "Your repicks have been saved!");
+    } catch (e: any) {
+      Alert.alert("Error", e.message || "Failed to save repicks");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const isLoadingAll = loading || tournamentLoading;
+
+  if (isLoadingAll) {
     return (
       <View style={styles.centered}>
         <Text style={styles.emptyText}>Loading bracket...</Text>
@@ -249,11 +323,11 @@ export default function BracketEditorScreen() {
     );
   }
 
-  if (error || !tournament || !roundGames) {
+  if (error || tournamentError || !tournament || !roundGames) {
     return (
       <View style={styles.centered}>
         <Text style={styles.emptyText}>
-          {error || "No tournament data available yet"}
+          {error || tournamentError || "No tournament data available yet"}
         </Text>
         <Button
           title="Retry"
@@ -297,6 +371,22 @@ export default function BracketEditorScreen() {
         }
       : roundProgress(activeRound, tournament.games, picks);
 
+  // Determine GameCard mode for current round
+  const getGameMode = (game: Game): "edit" | "locked" => {
+    if (!isLocked) return "edit";
+    if (repickMode && game.round !== "R64" && game.round !== "R32") {
+      return "edit";
+    }
+    return "locked";
+  };
+
+  const getPickResult = (game: Game): "correct" | "incorrect" | null => {
+    if (!isLocked || game.status !== "post" || !game.winnerId) return null;
+    const pick = picks[game.id];
+    if (!pick) return null;
+    return pick.pickedTeamId === game.winnerId ? "correct" : "incorrect";
+  };
+
   return (
     <View style={styles.container}>
       {/* Round tabs + Sure Winner/Loser tabs */}
@@ -323,7 +413,7 @@ export default function BracketEditorScreen() {
             </TouchableOpacity>
           );
         })}
-        {sureWinnersEnabled && (
+        {sureWinnersEnabled && !isLocked && (
           <TouchableOpacity
             style={[
               styles.roundTab,
@@ -344,7 +434,7 @@ export default function BracketEditorScreen() {
             </Text>
           </TouchableOpacity>
         )}
-        {sureLosersEnabled && (
+        {sureLosersEnabled && !isLocked && (
           <TouchableOpacity
             style={[
               styles.roundTab,
@@ -368,26 +458,28 @@ export default function BracketEditorScreen() {
       </View>
 
       {/* Progress bar */}
-      <View style={styles.progressRow}>
-        <Text style={styles.progressText}>
-          {isSureTab
-            ? `${progress.picked}/${progress.total}`
-            : `${progress.picked}/${progress.total} picks`}
-        </Text>
-        <View style={styles.progressBar}>
-          <View
-            style={[
-              styles.progressFill,
-              {
-                width:
-                  progress.total > 0
-                    ? `${(progress.picked / progress.total) * 100}%`
-                    : "0%",
-              },
-            ]}
-          />
+      {!isLocked && (
+        <View style={styles.progressRow}>
+          <Text style={styles.progressText}>
+            {isSureTab
+              ? `${progress.picked}/${progress.total}`
+              : `${progress.picked}/${progress.total} picks`}
+          </Text>
+          <View style={styles.progressBar}>
+            <View
+              style={[
+                styles.progressFill,
+                {
+                  width:
+                    progress.total > 0
+                      ? `${(progress.picked / progress.total) * 100}%`
+                      : "0%",
+                },
+              ]}
+            />
+          </View>
         </View>
-      </View>
+      )}
 
       {isSureWinnersTab ? (
         <FlatList
@@ -475,6 +567,7 @@ export default function BracketEditorScreen() {
             }
             const game = item.game;
             const mu = matchups[game.id];
+            const gameMode = getGameMode(game);
             return (
               <View style={styles.gameCardWrapper}>
                 <GameCard
@@ -482,6 +575,20 @@ export default function BracketEditorScreen() {
                   bottomTeam={mu?.bottomTeam ?? null}
                   pickedTeamId={picks[game.id]?.pickedTeamId ?? null}
                   onPick={(teamId) => handlePick(game.id, teamId)}
+                  mode={gameMode}
+                  pickResult={getPickResult(game)}
+                  topScore={game.topScore}
+                  bottomScore={game.bottomScore}
+                  gameStatus={game.status}
+                  statusDetail={game.statusDetail}
+                  topEliminated={
+                    game.topTeamId ? eliminatedTeamIds.has(game.topTeamId) : false
+                  }
+                  bottomEliminated={
+                    game.bottomTeamId
+                      ? eliminatedTeamIds.has(game.bottomTeamId)
+                      : false
+                  }
                 />
               </View>
             );
@@ -490,14 +597,56 @@ export default function BracketEditorScreen() {
         />
       )}
 
-      {/* Submit button */}
-      <View style={styles.footer}>
-        <Button
-          title="Save Bracket"
-          onPress={handleSubmit}
-          loading={saving}
-        />
-      </View>
+      {/* Footer */}
+      {!isLocked && (
+        <View style={styles.footer}>
+          <Button
+            title="Save Bracket"
+            onPress={handleSubmit}
+            loading={saving}
+          />
+        </View>
+      )}
+
+      {isLocked && repickEligible && !repickMode && (
+        <View style={styles.footer}>
+          <Button
+            title="Make Repicks"
+            onPress={() => {
+              setRepickMode(true);
+              setRepickChanges({});
+              // Jump to S16 tab since that's the first editable round
+              setActiveTab("S16");
+            }}
+            variant="outline"
+          />
+        </View>
+      )}
+
+      {repickMode && (
+        <View style={styles.footer}>
+          <View style={styles.repickFooter}>
+            <Button
+              title="Cancel"
+              onPress={() => {
+                setRepickMode(false);
+                setRepickChanges({});
+                // Restore original picks
+                fetchData();
+              }}
+              variant="outline"
+              style={{ flex: 1 }}
+            />
+            <View style={{ width: spacing.sm }} />
+            <Button
+              title={`Save Repicks (${Object.keys(repickChanges).length})`}
+              onPress={handleRepickSubmit}
+              loading={saving}
+              style={{ flex: 1 }}
+            />
+          </View>
+        </View>
+      )}
     </View>
   );
 }
@@ -623,5 +772,8 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.lg,
     borderTopWidth: 1,
     borderTopColor: colors.border,
+  },
+  repickFooter: {
+    flexDirection: "row",
   },
 });

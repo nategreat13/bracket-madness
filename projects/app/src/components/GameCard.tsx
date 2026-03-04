@@ -1,13 +1,25 @@
 import React from "react";
 import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
 import { colors, fontSize, spacing, borderRadius } from "../theme";
-import type { Team } from "@madness/shared";
+import type { Team, GameStatus } from "@madness/shared";
 
 interface GameCardProps {
   topTeam: Team | null;
   bottomTeam: Team | null;
   pickedTeamId: string | null;
   onPick: (teamId: string) => void;
+  mode?: "edit" | "locked";
+  pickResult?: "correct" | "incorrect" | null;
+  topScore?: number | null;
+  bottomScore?: number | null;
+  gameStatus?: GameStatus;
+  statusDetail?: string;
+  topEliminated?: boolean;
+  bottomEliminated?: boolean;
+}
+
+function LiveDot() {
+  return <View style={styles.liveDot} />;
 }
 
 function TeamRow({
@@ -15,11 +27,19 @@ function TeamRow({
   isPicked,
   onPress,
   position,
+  mode,
+  score,
+  isWinner,
+  isEliminated,
 }: {
   team: Team | null;
   isPicked: boolean;
   onPress: () => void;
   position: "top" | "bottom";
+  mode: "edit" | "locked";
+  score?: number | null;
+  isWinner?: boolean;
+  isEliminated?: boolean;
 }) {
   if (!team) {
     return (
@@ -35,6 +55,48 @@ function TeamRow({
     );
   }
 
+  const content = (
+    <>
+      <View style={styles.seedBadge}>
+        <Text style={styles.seedText}>{team.seed}</Text>
+      </View>
+      <Text
+        style={[
+          styles.teamName,
+          mode === "edit" && isPicked && styles.teamNamePicked,
+          mode === "locked" && isWinner && styles.teamNameWinner,
+          mode === "locked" && isEliminated && styles.teamNameEliminated,
+        ]}
+        numberOfLines={1}
+      >
+        {team.name}
+      </Text>
+      {mode === "locked" && score != null && (
+        <Text
+          style={[
+            styles.scoreText,
+            isWinner && styles.scoreTextWinner,
+          ]}
+        >
+          {score}
+        </Text>
+      )}
+    </>
+  );
+
+  if (mode === "locked") {
+    return (
+      <View
+        style={[
+          styles.teamRow,
+          position === "top" ? styles.teamTop : styles.teamBottom,
+        ]}
+      >
+        {content}
+      </View>
+    );
+  }
+
   return (
     <TouchableOpacity
       style={[
@@ -45,12 +107,7 @@ function TeamRow({
       onPress={onPress}
       activeOpacity={0.7}
     >
-      <View style={styles.seedBadge}>
-        <Text style={styles.seedText}>{team.seed}</Text>
-      </View>
-      <Text style={[styles.teamName, isPicked && styles.teamNamePicked]} numberOfLines={1}>
-        {team.name}
-      </Text>
+      {content}
     </TouchableOpacity>
   );
 }
@@ -60,14 +117,46 @@ export function GameCard({
   bottomTeam,
   pickedTeamId,
   onPick,
+  mode = "edit",
+  pickResult,
+  topScore,
+  bottomScore,
+  gameStatus,
+  statusDetail,
+  topEliminated = false,
+  bottomEliminated = false,
 }: GameCardProps) {
+  const isLive = gameStatus === "in";
+  const isFinal = gameStatus === "post";
+
+  const winnerId =
+    isFinal && topScore != null && bottomScore != null
+      ? topScore > bottomScore
+        ? topTeam?.id
+        : bottomTeam?.id
+      : null;
+
   return (
-    <View style={styles.card}>
+    <View
+      style={[
+        styles.card,
+        mode === "locked" &&
+          pickResult === "correct" &&
+          styles.cardCorrect,
+        mode === "locked" &&
+          pickResult === "incorrect" &&
+          styles.cardIncorrect,
+      ]}
+    >
       <TeamRow
         team={topTeam}
         isPicked={!!topTeam && pickedTeamId === topTeam.id}
         onPress={() => topTeam && onPick(topTeam.id)}
         position="top"
+        mode={mode}
+        score={topScore}
+        isWinner={winnerId === topTeam?.id}
+        isEliminated={topEliminated}
       />
       <View style={styles.divider} />
       <TeamRow
@@ -75,7 +164,19 @@ export function GameCard({
         isPicked={!!bottomTeam && pickedTeamId === bottomTeam.id}
         onPress={() => bottomTeam && onPick(bottomTeam.id)}
         position="bottom"
+        mode={mode}
+        score={bottomScore}
+        isWinner={winnerId === bottomTeam?.id}
+        isEliminated={bottomEliminated}
       />
+      {mode === "locked" && (isLive || isFinal) && (
+        <View style={styles.statusBadge}>
+          {isLive && <LiveDot />}
+          <Text style={[styles.statusText, isLive && styles.statusTextLive]}>
+            {isLive ? statusDetail || "Live" : "Final"}
+          </Text>
+        </View>
+      )}
     </View>
   );
 }
@@ -87,6 +188,14 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     overflow: "hidden",
+  },
+  cardCorrect: {
+    borderLeftWidth: 3,
+    borderLeftColor: colors.success,
+  },
+  cardIncorrect: {
+    borderLeftWidth: 3,
+    borderLeftColor: colors.error,
   },
   teamRow: {
     flexDirection: "row",
@@ -139,8 +248,47 @@ const styles = StyleSheet.create({
     color: colors.accent,
     fontWeight: "700",
   },
+  teamNameWinner: {
+    fontWeight: "700",
+  },
+  teamNameEliminated: {
+    color: colors.textMuted,
+    textDecorationLine: "line-through",
+  },
+  scoreText: {
+    color: colors.textSecondary,
+    fontSize: fontSize.sm,
+    fontWeight: "500",
+    marginLeft: spacing.sm,
+  },
+  scoreTextWinner: {
+    color: colors.text,
+    fontWeight: "700",
+  },
   divider: {
     height: 1,
     backgroundColor: colors.border,
+  },
+  statusBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 4,
+    backgroundColor: colors.bg,
+  },
+  statusText: {
+    color: colors.textMuted,
+    fontSize: fontSize.xs,
+    fontWeight: "600",
+  },
+  statusTextLive: {
+    color: colors.error,
+  },
+  liveDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.error,
+    marginRight: 4,
   },
 });

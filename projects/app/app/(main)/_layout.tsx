@@ -34,12 +34,6 @@ export default function MainLayout() {
         }}
       />
       <Tabs.Screen
-        name="leaderboard"
-        options={{
-          href: null,
-        }}
-      />
-      <Tabs.Screen
         name="profile"
         options={{
           title: "Profile",

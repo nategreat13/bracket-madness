@@ -135,6 +135,32 @@ export function resolveMatchups(
 }
 
 /**
+ * Resolve matchups from actual game data (for locked mode).
+ * Reads topTeamId/bottomTeamId directly from each game rather than
+ * deriving from user picks via feeder games.
+ */
+export function resolveActualMatchups(
+  games: Record<string, Game>,
+  teams: Record<string, Team>
+): Record<string, { topTeam: Team | null; bottomTeam: Team | null }> {
+  const matchups: Record<
+    string,
+    { topTeam: Team | null; bottomTeam: Team | null }
+  > = {};
+
+  for (const game of Object.values(games)) {
+    matchups[game.id] = {
+      topTeam: game.topTeamId ? teams[game.topTeamId] ?? null : null,
+      bottomTeam: game.bottomTeamId
+        ? teams[game.bottomTeamId] ?? null
+        : null,
+    };
+  }
+
+  return matchups;
+}
+
+/**
  * Count how many picks are complete for a given round.
  */
 export function roundProgress(
