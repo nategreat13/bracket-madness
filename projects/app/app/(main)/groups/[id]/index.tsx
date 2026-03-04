@@ -9,7 +9,7 @@ import {
   Alert,
   Platform,
 } from "react-native";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import { useFocusEffect } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 import { apiGet, apiPost } from "../../../../src/services/api";
@@ -24,14 +24,14 @@ import type {
   GetUserBracketsResponse,
   LeaderboardEntry,
   LeaderboardResponse,
-  GetAllBracketsResponse,
 } from "@madness/shared";
 
-type Tab = "leaderboard" | "settings";
+type Tab = "leaderboard" | "brackets" | "settings";
 
 export default function GroupDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const navigation = useNavigation();
   const { profile } = useAuth();
 
   const [activeTab, setActiveTab] = useState<Tab>("leaderboard");
@@ -55,6 +55,7 @@ export default function GroupDetail() {
       setGroup(g);
       setEntries(e);
       setMyBrackets(brackets);
+      navigation.setOptions({ title: g.name });
     } catch {
       // ignore
     }
@@ -159,42 +160,34 @@ export default function GroupDetail() {
 
   return (
     <View style={styles.container}>
-      {/* Group name */}
-      <Text style={styles.title}>{group.name}</Text>
-
       {/* Top tabs */}
       <View style={styles.tabBar}>
-        <TouchableOpacity
-          style={[styles.tab, activeTab === "leaderboard" && styles.tabActive]}
-          onPress={() => setActiveTab("leaderboard")}
-        >
-          <Text
-            style={[
-              styles.tabText,
-              activeTab === "leaderboard" && styles.tabTextActive,
-            ]}
+        {(["leaderboard", "brackets", "settings"] as const).map((tab) => (
+          <TouchableOpacity
+            key={tab}
+            style={[styles.tab, activeTab === tab && styles.tabActive]}
+            onPress={() => setActiveTab(tab)}
           >
-            Leaderboard
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.tab, activeTab === "settings" && styles.tabActive]}
-          onPress={() => setActiveTab("settings")}
-        >
-          <Text
-            style={[
-              styles.tabText,
-              activeTab === "settings" && styles.tabTextActive,
-            ]}
-          >
-            Settings
-          </Text>
-        </TouchableOpacity>
+            <Text
+              style={[
+                styles.tabText,
+                activeTab === tab && styles.tabTextActive,
+              ]}
+            >
+              {tab === "leaderboard"
+                ? "Leaderboard"
+                : tab === "brackets"
+                  ? "Brackets"
+                  : "Settings"}
+            </Text>
+          </TouchableOpacity>
+        ))}
       </View>
 
       {activeTab === "leaderboard" ? (
-        <LeaderboardTab
-          entries={entries}
+        <LeaderboardTab entries={entries} />
+      ) : activeTab === "brackets" ? (
+        <BracketsTab
           myBrackets={myBrackets}
           creating={creating}
           onCreateBracket={handleCreateBracket}
@@ -215,150 +208,92 @@ export default function GroupDetail() {
 
 // ── Leaderboard Tab ──
 
-function LeaderboardTab({
-  entries,
+function LeaderboardTab({ entries }: { entries: LeaderboardEntry[] }) {
+  return (
+    <FlatList
+      data={entries}
+      keyExtractor={(item) => item.bracketId}
+      renderItem={({ item, index }) => (
+        <View style={styles.lbRow}>
+          <Text style={styles.lbRank}>{index + 1}</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.lbName}>{item.displayName}</Text>
+            <Text style={styles.lbBracketName}>{item.bracketName}</Text>
+          </View>
+          <Text style={styles.lbScore}>{item.totalScore}</Text>
+        </View>
+      )}
+      contentContainerStyle={styles.tabContent}
+      ListEmptyComponent={
+        <Text style={styles.emptyHint}>No scores yet</Text>
+      }
+    />
+  );
+}
+
+// ── Brackets Tab ──
+
+function BracketsTab({
   myBrackets,
   creating,
   onCreateBracket,
   onRemoveBracket,
   onOpenBracket,
 }: {
-  entries: LeaderboardEntry[];
   myBrackets: UserBracket[];
   creating: boolean;
   onCreateBracket: () => void;
   onRemoveBracket: (b: UserBracket) => void;
   onOpenBracket: (b: UserBracket) => void;
 }) {
-  type ListItem =
-    | { type: "leaderboard-header" }
-    | { type: "leaderboard-entry"; entry: LeaderboardEntry; rank: number }
-    | { type: "leaderboard-empty" }
-    | { type: "my-brackets-header" }
-    | { type: "my-bracket"; bracket: UserBracket }
-    | { type: "my-brackets-empty" }
-    | { type: "create-button" };
-
-  const data: ListItem[] = [];
-
-  // Leaderboard section
-  data.push({ type: "leaderboard-header" });
-  if (entries.length === 0) {
-    data.push({ type: "leaderboard-empty" });
-  } else {
-    entries.forEach((entry, i) =>
-      data.push({ type: "leaderboard-entry", entry, rank: i + 1 })
-    );
-  }
-
-  // My brackets section
-  data.push({ type: "my-brackets-header" });
-  if (myBrackets.length === 0) {
-    data.push({ type: "my-brackets-empty" });
-  } else {
-    myBrackets.forEach((bracket) =>
-      data.push({ type: "my-bracket", bracket })
-    );
-  }
-  data.push({ type: "create-button" });
-
   return (
     <FlatList
-      data={data}
-      keyExtractor={(item, i) => {
-        switch (item.type) {
-          case "leaderboard-entry":
-            return `lb_${item.entry.bracketId}`;
-          case "my-bracket":
-            return `mb_${item.bracket.id}`;
-          default:
-            return `${item.type}_${i}`;
-        }
-      }}
-      renderItem={({ item }) => {
-        switch (item.type) {
-          case "leaderboard-header":
-            return (
-              <Text style={styles.sectionTitle}>Standings</Text>
-            );
-          case "leaderboard-empty":
-            return (
-              <Text style={styles.emptyHint}>No scores yet</Text>
-            );
-          case "leaderboard-entry":
-            return (
-              <View style={styles.lbRow}>
-                <Text style={styles.lbRank}>{item.rank}</Text>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.lbName}>{item.entry.displayName}</Text>
-                  <Text style={styles.lbBracketName}>
-                    {item.entry.bracketName}
-                  </Text>
-                </View>
-                <Text style={styles.lbScore}>{item.entry.totalScore}</Text>
-              </View>
-            );
-          case "my-brackets-header":
-            return (
-              <Text style={[styles.sectionTitle, { marginTop: spacing.lg }]}>
-                My Brackets
-              </Text>
-            );
-          case "my-brackets-empty":
-            return (
-              <Text style={styles.emptyHint}>
-                No brackets in this group yet.
-              </Text>
-            );
-          case "my-bracket":
-            return (
-              <TouchableOpacity
-                style={styles.bracketRow}
-                onPress={() => onOpenBracket(item.bracket)}
-                activeOpacity={0.7}
-              >
-                <View style={styles.bracketInfo}>
-                  <Text style={styles.bracketName} numberOfLines={1}>
-                    {item.bracket.name}
-                  </Text>
-                  <Text style={styles.bracketMeta}>
-                    {Object.keys(item.bracket.picks || {}).length} picks
-                  </Text>
-                </View>
-                <TouchableOpacity
-                  onPress={() => onRemoveBracket(item.bracket)}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                  style={{ marginRight: spacing.sm }}
-                >
-                  <Ionicons
-                    name="close-circle"
-                    size={22}
-                    color={colors.error}
-                  />
-                </TouchableOpacity>
-                <Ionicons
-                  name="chevron-forward"
-                  size={20}
-                  color={colors.textMuted}
-                />
-              </TouchableOpacity>
-            );
-          case "create-button":
-            return (
-              <View style={{ marginTop: spacing.sm }}>
-                <Button
-                  title="Create Bracket"
-                  onPress={onCreateBracket}
-                  loading={creating}
-                  variant="outline"
-                />
-              </View>
-            );
-          default:
-            return null;
-        }
-      }}
+      data={myBrackets}
+      keyExtractor={(item) => item.id}
+      renderItem={({ item }) => (
+        <TouchableOpacity
+          style={styles.bracketRow}
+          onPress={() => onOpenBracket(item)}
+          activeOpacity={0.7}
+        >
+          <View style={styles.bracketInfo}>
+            <Text style={styles.bracketName} numberOfLines={1}>
+              {item.name}
+            </Text>
+            <Text style={styles.bracketMeta}>
+              {Object.keys(item.picks || {}).length} picks
+            </Text>
+          </View>
+          <TouchableOpacity
+            onPress={() => onRemoveBracket(item)}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            style={{ marginRight: spacing.sm }}
+          >
+            <Ionicons name="close-circle" size={22} color={colors.error} />
+          </TouchableOpacity>
+          <Ionicons
+            name="chevron-forward"
+            size={20}
+            color={colors.textMuted}
+          />
+        </TouchableOpacity>
+      )}
       contentContainerStyle={styles.tabContent}
+      ListEmptyComponent={
+        <Text style={styles.emptyHint}>
+          No brackets in this group yet.
+        </Text>
+      }
+      ListFooterComponent={
+        <View style={{ marginTop: spacing.sm }}>
+          <Button
+            title="Create Bracket"
+            onPress={onCreateBracket}
+            loading={creating}
+            variant="outline"
+          />
+        </View>
+      }
     />
   );
 }
@@ -478,19 +413,12 @@ const styles = StyleSheet.create({
     textAlign: "center",
     marginTop: spacing.xxl,
   },
-  title: {
-    color: colors.text,
-    fontSize: fontSize.xxl,
-    fontWeight: "700",
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-  },
 
   // Tab bar
   tabBar: {
     flexDirection: "row",
-    marginHorizontal: spacing.lg,
-    marginTop: spacing.md,
+    marginHorizontal: spacing.md,
+    marginTop: spacing.sm,
     marginBottom: spacing.sm,
     backgroundColor: colors.surface,
     borderRadius: borderRadius.md,
@@ -519,18 +447,13 @@ const styles = StyleSheet.create({
     padding: spacing.md,
   },
 
-  // Section title
-  sectionTitle: {
-    color: colors.text,
-    fontSize: fontSize.lg,
-    fontWeight: "700",
-    marginBottom: spacing.sm,
-  },
+  // Empty hint
   emptyHint: {
     color: colors.textMuted,
     fontSize: fontSize.sm,
     fontStyle: "italic",
-    marginBottom: spacing.sm,
+    textAlign: "center",
+    marginTop: spacing.lg,
   },
 
   // Leaderboard rows
@@ -564,7 +487,7 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
 
-  // My bracket rows
+  // Bracket rows
   bracketRow: {
     flexDirection: "row",
     alignItems: "center",

@@ -36,11 +36,7 @@ export default function MainLayout() {
       <Tabs.Screen
         name="leaderboard"
         options={{
-          title: "Standings",
-          headerShown: false,
-          tabBarIcon: ({ color, size }) => (
-            <Ionicons name="trophy" size={size} color={color} />
-          ),
+          href: null,
         }}
       />
       <Tabs.Screen
