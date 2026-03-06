@@ -127,15 +127,41 @@ export default function BracketEditorScreen() {
     [tournament]
   );
 
-  // In edit mode: resolve matchups from user picks
-  // In locked mode: resolve from actual game data
+  // Always compute predicted matchups (from user picks)
+  const predictedMatchups = useMemo(() => {
+    if (!tournament) return {};
+    return resolveMatchups(tournament.games, tournament.teams, picks, feederMap);
+  }, [tournament, picks, feederMap]);
+
+  // Compute actual matchups (from game data) when locked
+  const actualMatchups = useMemo(() => {
+    if (!tournament || !isLocked) return {};
+    return resolveActualMatchups(tournament.games, tournament.teams);
+  }, [tournament, isLocked]);
+
+  // Merge: in edit mode use predicted; in locked mode, per-game merge
   const matchups = useMemo(() => {
     if (!tournament) return {};
-    if (isLocked) {
-      return resolveActualMatchups(tournament.games, tournament.teams);
+    if (!isLocked) return predictedMatchups;
+
+    const merged: Record<string, { topTeam: Team | null; bottomTeam: Team | null }> = {};
+    for (const game of Object.values(tournament.games)) {
+      const actual = actualMatchups[game.id];
+      const predicted = predictedMatchups[game.id];
+
+      if (game.status === "post" || game.status === "in") {
+        // Live/final: show actual teams
+        merged[game.id] = actual;
+      } else {
+        // Pre game: use actual team if known, fall back to predicted
+        merged[game.id] = {
+          topTeam: actual?.topTeam ?? predicted?.topTeam ?? null,
+          bottomTeam: actual?.bottomTeam ?? predicted?.bottomTeam ?? null,
+        };
+      }
     }
-    return resolveMatchups(tournament.games, tournament.teams, picks, feederMap);
-  }, [tournament, isLocked, picks, feederMap]);
+    return merged;
+  }, [tournament, isLocked, predictedMatchups, actualMatchups]);
 
   const roundGames = useMemo(
     () => (tournament ? gamesByRound(tournament.games) : null),
@@ -582,6 +608,18 @@ export default function BracketEditorScreen() {
             const game = item.game;
             const mu = matchups[game.id];
             const gameMode = getGameMode(game);
+
+            // In locked mode, compute predicted teams that differ from displayed
+            const predicted = isLocked ? predictedMatchups[game.id] : null;
+            const predictedTop =
+              predicted?.topTeam && predicted.topTeam.id !== mu?.topTeam?.id
+                ? predicted.topTeam
+                : undefined;
+            const predictedBottom =
+              predicted?.bottomTeam && predicted.bottomTeam.id !== mu?.bottomTeam?.id
+                ? predicted.bottomTeam
+                : undefined;
+
             return (
               <View style={styles.gameCardWrapper}>
                 <GameCard
@@ -603,6 +641,8 @@ export default function BracketEditorScreen() {
                       ? eliminatedTeamIds.has(game.bottomTeamId)
                       : false
                   }
+                  predictedTopTeam={predictedTop}
+                  predictedBottomTeam={predictedBottom}
                 />
               </View>
             );

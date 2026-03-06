@@ -16,6 +16,8 @@ interface GameCardProps {
   statusDetail?: string;
   topEliminated?: boolean;
   bottomEliminated?: boolean;
+  predictedTopTeam?: Team;
+  predictedBottomTeam?: Team;
 }
 
 function LiveDot() {
@@ -63,9 +65,9 @@ function TeamRow({
       <Text
         style={[
           styles.teamName,
-          mode === "edit" && isPicked && styles.teamNamePicked,
+          isPicked && styles.teamNamePicked,
           mode === "locked" && isWinner && styles.teamNameWinner,
-          mode === "locked" && isEliminated && styles.teamNameEliminated,
+          mode === "locked" && isEliminated && !isPicked && styles.teamNameEliminated,
         ]}
         numberOfLines={1}
       >
@@ -90,6 +92,7 @@ function TeamRow({
         style={[
           styles.teamRow,
           position === "top" ? styles.teamTop : styles.teamBottom,
+          isPicked && styles.teamPicked,
         ]}
       >
         {content}
@@ -125,6 +128,8 @@ export function GameCard({
   statusDetail,
   topEliminated = false,
   bottomEliminated = false,
+  predictedTopTeam,
+  predictedBottomTeam,
 }: GameCardProps) {
   const isLive = gameStatus === "in";
   const isFinal = gameStatus === "post";
@@ -158,6 +163,13 @@ export function GameCard({
         isWinner={winnerId === topTeam?.id}
         isEliminated={topEliminated}
       />
+      {predictedTopTeam && (
+        <View style={styles.predictionRow}>
+          <Text style={styles.predictionText}>
+            Picked: #{predictedTopTeam.seed} {predictedTopTeam.name}
+          </Text>
+        </View>
+      )}
       <View style={styles.divider} />
       <TeamRow
         team={bottomTeam}
@@ -169,6 +181,13 @@ export function GameCard({
         isWinner={winnerId === bottomTeam?.id}
         isEliminated={bottomEliminated}
       />
+      {predictedBottomTeam && (
+        <View style={styles.predictionRow}>
+          <Text style={styles.predictionText}>
+            Picked: #{predictedBottomTeam.seed} {predictedBottomTeam.name}
+          </Text>
+        </View>
+      )}
       {mode === "locked" && (isLive || isFinal) && (
         <View style={styles.statusBadge}>
           {isLive && <LiveDot />}
@@ -290,5 +309,15 @@ const styles = StyleSheet.create({
     borderRadius: 3,
     backgroundColor: colors.error,
     marginRight: 4,
+  },
+  predictionRow: {
+    paddingHorizontal: spacing.sm,
+    paddingBottom: 4,
+    paddingLeft: 40,
+  },
+  predictionText: {
+    color: colors.textMuted,
+    fontSize: fontSize.xs,
+    fontStyle: "italic",
   },
 });
