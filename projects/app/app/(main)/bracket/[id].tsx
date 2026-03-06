@@ -80,6 +80,67 @@ export default function BracketEditorScreen() {
 
   const isLocked = tournament?.status !== "pre";
 
+  const handleAutofill = () => {
+    if (!tournament) return;
+    Alert.alert(
+      "Autofill Bracket",
+      "Fill all remaining picks with the higher seed?",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Autofill",
+          onPress: () => {
+            const newPicks: Record<string, BracketPick> = { ...picks };
+            const byRound = gamesByRound(tournament.games);
+            const feeder = buildFeederMap(tournament.games);
+
+            for (const round of ROUND_ORDER) {
+              for (const game of byRound[round]) {
+                if (newPicks[game.id]) continue;
+
+                let topTeam: Team | null = null;
+                let bottomTeam: Team | null = null;
+
+                if (round === "R64") {
+                  topTeam = game.topTeamId ? tournament.teams[game.topTeamId] ?? null : null;
+                  bottomTeam = game.bottomTeamId ? tournament.teams[game.bottomTeamId] ?? null : null;
+                } else {
+                  const feeders = feeder[game.id];
+                  const topId = feeders?.topFeederGameId ? newPicks[feeders.topFeederGameId]?.pickedTeamId : null;
+                  const bottomId = feeders?.bottomFeederGameId ? newPicks[feeders.bottomFeederGameId]?.pickedTeamId : null;
+                  topTeam = topId ? tournament.teams[topId] ?? null : null;
+                  bottomTeam = bottomId ? tournament.teams[bottomId] ?? null : null;
+                }
+
+                if (topTeam && bottomTeam) {
+                  const winner = topTeam.seed <= bottomTeam.seed ? topTeam : bottomTeam;
+                  newPicks[game.id] = { gameId: game.id, pickedTeamId: winner.id };
+                } else if (topTeam) {
+                  newPicks[game.id] = { gameId: game.id, pickedTeamId: topTeam.id };
+                } else if (bottomTeam) {
+                  newPicks[game.id] = { gameId: game.id, pickedTeamId: bottomTeam.id };
+                }
+              }
+            }
+
+            setPicks(newPicks);
+          },
+        },
+      ]
+    );
+  };
+
+  useEffect(() => {
+    navigation.setOptions({
+      headerRight: () =>
+        !isLocked && tournament ? (
+          <TouchableOpacity onPress={handleAutofill} style={{ paddingLeft: spacing.md }}>
+            <Ionicons name="flash" size={22} color={colors.accent} />
+          </TouchableOpacity>
+        ) : null,
+    });
+  }, [isLocked, tournament, picks]);
+
   const fetchData = async () => {
     if (!bracketId) return;
     setLoading(true);
@@ -159,7 +220,7 @@ export default function BracketEditorScreen() {
       }
     }
     return merged;
-  }, [tournament, isLocked, predictedMatchups, actualMatchups]);
+  }, [tournament, isLocked, repickMode, predictedMatchups, actualMatchups]);
 
   const roundGames = useMemo(
     () => (tournament ? gamesByRound(tournament.games) : null),
@@ -389,7 +450,9 @@ export default function BracketEditorScreen() {
     <View style={styles.container}>
       {/* Round tabs + Sure Loser tab */}
       <View style={styles.roundTabs}>
-        {ROUND_ORDER.map((round) => {
+        {ROUND_ORDER.filter(
+          (round) => !repickMode || (round !== "R64" && round !== "R32")
+        ).map((round) => {
           const rp = roundProgress(round, tournament.games, picks);
           const isActive = activeTab === round;
           const isComplete = rp.picked === rp.total && rp.total > 0;
