@@ -32,7 +32,6 @@ export interface GetAllBracketsResponse {
 }
 
 export interface SubmitSurePicksRequest {
-  sureWinners: string[];
   sureLosers: string[];
 }
 

@@ -64,37 +64,19 @@ export function calculateWhatIfBracketScore(
 }
 
 export function calculateSurePickScore(
-  sureWinners: string[],
   sureLosers: string[],
   games: Record<string, Game>,
   config: SurePickConfig
 ): number {
   let score = 0;
 
-  const r64Games = Object.values(games).filter(g => g.round === 'R64');
+  if (!config.sureLosersEnabled) return score;
 
-  if (config.sureWinnersEnabled) {
-    for (const teamId of sureWinners) {
-      const game = r64Games.find(g => g.topTeamId === teamId || g.bottomTeamId === teamId);
-      if (!game || !game.winnerId) continue;
-
-      if (game.winnerId === teamId) {
-        score += config.sureWinnerBonus;
-      } else {
-        score -= config.sureWinnerPenalty;
-      }
-    }
-  }
-
-  if (config.sureLosersEnabled) {
-    for (const teamId of sureLosers) {
-      const game = r64Games.find(g => g.topTeamId === teamId || g.bottomTeamId === teamId);
-      if (!game || !game.winnerId) continue;
-
+  for (const teamId of sureLosers) {
+    for (const game of Object.values(games)) {
+      if (!game.winnerId) continue;
       if (game.winnerId === teamId) {
         score -= config.sureLoserPenalty;
-      } else {
-        score += config.sureLoserBonus;
       }
     }
   }

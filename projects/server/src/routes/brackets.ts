@@ -25,7 +25,6 @@ standaloneBracketsRouter.post("/", async (req: Request, res: Response) => {
     userId,
     groupId: null,
     picks: {},
-    sureWinners: [],
     sureLosers: [],
     repicksUsed: 0,
     repicks: {},
@@ -163,7 +162,7 @@ bracketsRouter.post("/:bracketId/sure-picks", async (req: Request<{ id: string; 
   const userId = `user_${uid}`;
   const groupId = req.params.id;
   const { bracketId } = req.params;
-  const { sureWinners, sureLosers } = req.body;
+  const { sureLosers } = req.body;
 
   const bracketRefNode = dbRef(`brackets/${userId}/${bracketId}`, testMode);
   const bracketSnap = await bracketRefNode.get();
@@ -173,16 +172,14 @@ bracketsRouter.post("/:bracketId/sure-picks", async (req: Request<{ id: string; 
   }
 
   await dbRef(`surePicks/${groupId}/${userId}/${bracketId}`, testMode).set({
-    sureWinners: sureWinners || [],
     sureLosers: sureLosers || [],
   });
 
   await bracketRefNode.update({
-    sureWinners: sureWinners || [],
     sureLosers: sureLosers || [],
   });
 
-  res.json({ sureWinners, sureLosers });
+  res.json({ sureLosers });
 });
 
 // POST /groups/:id/bracket/:bracketId/repicks

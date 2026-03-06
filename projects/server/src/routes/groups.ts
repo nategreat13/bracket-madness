@@ -54,14 +54,9 @@ groupsRouter.post("/", async (req, res) => {
     inviteCode,
     scoringMatrix: {},
     surePickConfig: {
-      sureWinnersEnabled: false,
       sureLosersEnabled: false,
-      sureWinnerCount: 0,
       sureLoserCount: 0,
-      sureWinnerBonus: 0,
-      sureWinnerPenalty: 0,
       sureLoserPenalty: 0,
-      sureLoserBonus: 0,
     },
     repickConfig: { enabled: false, repickCount: 0 },
     maxBracketsPerUser: 1,
@@ -275,7 +270,6 @@ groupsRouter.post("/:id/brackets/remove", async (req, res) => {
   await Promise.all([
     bracketRefNode.update({
       groupId: null,
-      sureWinners: [],
       sureLosers: [],
       repicksUsed: 0,
       repicks: {},

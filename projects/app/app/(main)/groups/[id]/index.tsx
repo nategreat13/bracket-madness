@@ -347,31 +347,6 @@ function SettingsTab({
         </View>
       </SectionCard>
 
-      <SectionCard title="Sure Winners">
-        <View style={styles.settingRow}>
-          <Text style={styles.settingLabel}>Enabled</Text>
-          <Text style={styles.settingValue}>
-            {sp.sureWinnersEnabled ? "Yes" : "No"}
-          </Text>
-        </View>
-        {sp.sureWinnersEnabled && (
-          <>
-            <View style={styles.settingRow}>
-              <Text style={styles.settingLabel}>Count</Text>
-              <Text style={styles.settingValue}>{sp.sureWinnerCount}</Text>
-            </View>
-            <View style={styles.settingRow}>
-              <Text style={styles.settingLabel}>Bonus</Text>
-              <Text style={styles.settingValue}>+{sp.sureWinnerBonus}</Text>
-            </View>
-            <View style={styles.settingRow}>
-              <Text style={styles.settingLabel}>Penalty</Text>
-              <Text style={styles.settingValue}>{sp.sureWinnerPenalty}</Text>
-            </View>
-          </>
-        )}
-      </SectionCard>
-
       <SectionCard title="Sure Losers">
         <View style={styles.settingRow}>
           <Text style={styles.settingLabel}>Enabled</Text>
@@ -384,10 +359,6 @@ function SettingsTab({
             <View style={styles.settingRow}>
               <Text style={styles.settingLabel}>Count</Text>
               <Text style={styles.settingValue}>{sp.sureLoserCount}</Text>
-            </View>
-            <View style={styles.settingRow}>
-              <Text style={styles.settingLabel}>Bonus</Text>
-              <Text style={styles.settingValue}>+{sp.sureLoserBonus}</Text>
             </View>
             <View style={styles.settingRow}>
               <Text style={styles.settingLabel}>Penalty</Text>

@@ -672,7 +672,7 @@ async function recalculateScores(season: number) {
           picks, tournament.games, tournament.teams, group.scoringMatrix
         );
         const surePickScore = calculateSurePickScore(
-          bracket.sureWinners || [], bracket.sureLosers || [],
+          bracket.sureLosers || [],
           tournament.games, group.surePickConfig
         );
         const total = calculateTotalScore(bracketScore, surePickScore, 0);

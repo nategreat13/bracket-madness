@@ -81,7 +81,6 @@ scoringRouter.post("/", async (req: Request<{ id: string }>, res: Response) => {
         group.scoringMatrix
       );
       const surePickScore = calculateSurePickScore(
-        bracket.sureWinners || [],
         bracket.sureLosers || [],
         tournament.games,
         group.surePickConfig

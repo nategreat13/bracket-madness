@@ -18,8 +18,8 @@ interface GameCardProps {
   bottomEliminated?: boolean;
   predictedTopTeam?: Team;
   predictedBottomTeam?: Team;
-  topSurePick?: 'winner' | 'loser' | null;
-  bottomSurePick?: 'winner' | 'loser' | null;
+  topSureLoser?: boolean;
+  bottomSureLoser?: boolean;
 }
 
 function LiveDot() {
@@ -35,7 +35,7 @@ function TeamRow({
   score,
   isWinner,
   isEliminated,
-  surePick,
+  sureLoser,
 }: {
   team: Team | null;
   isPicked: boolean;
@@ -45,7 +45,7 @@ function TeamRow({
   score?: number | null;
   isWinner?: boolean;
   isEliminated?: boolean;
-  surePick?: 'winner' | 'loser' | null;
+  sureLoser?: boolean;
 }) {
   if (!team) {
     return (
@@ -77,16 +77,9 @@ function TeamRow({
       >
         {team.name}
       </Text>
-      {surePick && (
-        <View
-          style={[
-            styles.surePickBadge,
-            surePick === "winner" ? styles.surePickBadgeWinner : styles.surePickBadgeLoser,
-          ]}
-        >
-          <Text style={styles.surePickBadgeText}>
-            {surePick === "winner" ? "SW" : "SL"}
-          </Text>
+      {sureLoser && (
+        <View style={styles.surePickBadge}>
+          <Text style={styles.surePickBadgeText}>SL</Text>
         </View>
       )}
       {mode === "locked" && score != null && (
@@ -146,8 +139,8 @@ export function GameCard({
   bottomEliminated = false,
   predictedTopTeam,
   predictedBottomTeam,
-  topSurePick,
-  bottomSurePick,
+  topSureLoser,
+  bottomSureLoser,
 }: GameCardProps) {
   const isLive = gameStatus === "in";
   const isFinal = gameStatus === "post";
@@ -180,7 +173,7 @@ export function GameCard({
         score={topScore}
         isWinner={winnerId === topTeam?.id}
         isEliminated={topEliminated}
-        surePick={topSurePick}
+        sureLoser={topSureLoser}
       />
       {predictedTopTeam && (
         <View style={styles.predictionRow}>
@@ -199,7 +192,7 @@ export function GameCard({
         score={bottomScore}
         isWinner={winnerId === bottomTeam?.id}
         isEliminated={bottomEliminated}
-        surePick={bottomSurePick}
+        sureLoser={bottomSureLoser}
       />
       {predictedBottomTeam && (
         <View style={styles.predictionRow}>
@@ -311,11 +304,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     marginLeft: spacing.sm,
-  },
-  surePickBadgeWinner: {
-    backgroundColor: colors.success,
-  },
-  surePickBadgeLoser: {
     backgroundColor: colors.error,
   },
   surePickBadgeText: {

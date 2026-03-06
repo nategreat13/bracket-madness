@@ -60,14 +60,9 @@ export function buildScoringMatrix(preset: ScoringPreset): ScoringMatrix {
 }
 
 export const DEFAULT_SURE_PICK_CONFIG: SurePickConfig = {
-  sureWinnersEnabled: false,
   sureLosersEnabled: false,
-  sureWinnerCount: 16,
   sureLoserCount: 16,
-  sureWinnerBonus: 1,
-  sureWinnerPenalty: -1,
   sureLoserPenalty: -1,
-  sureLoserBonus: 1,
 };
 
 export const DEFAULT_REPICK_CONFIG: RepickConfig = {

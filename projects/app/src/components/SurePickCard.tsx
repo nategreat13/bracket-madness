@@ -3,7 +3,7 @@ import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
 import { colors, fontSize, spacing, borderRadius } from "../theme";
 import type { Team } from "@madness/shared";
 
-type SurePickState = "none" | "winner" | "loser";
+type SurePickState = "none" | "selected";
 
 interface SurePickCardProps {
   team: Team;
@@ -16,8 +16,7 @@ export function SurePickCard({ team, state, onToggle }: SurePickCardProps) {
     <TouchableOpacity
       style={[
         styles.card,
-        state === "winner" && styles.cardWinner,
-        state === "loser" && styles.cardLoser,
+        state === "selected" && styles.cardSelected,
       ]}
       onPress={() => onToggle(team.id)}
       activeOpacity={0.7}
@@ -28,16 +27,9 @@ export function SurePickCard({ team, state, onToggle }: SurePickCardProps) {
       <Text style={styles.teamName} numberOfLines={1}>
         {team.name}
       </Text>
-      {state !== "none" && (
-        <View
-          style={[
-            styles.badge,
-            state === "winner" ? styles.badgeWinner : styles.badgeLoser,
-          ]}
-        >
-          <Text style={styles.badgeText}>
-            {state === "winner" ? "W" : "L"}
-          </Text>
+      {state === "selected" && (
+        <View style={styles.badge}>
+          <Text style={styles.badgeText}>SL</Text>
         </View>
       )}
     </TouchableOpacity>
@@ -56,11 +48,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.sm,
     marginBottom: spacing.xs,
   },
-  cardWinner: {
-    borderColor: colors.success,
-    backgroundColor: "rgba(76, 175, 80, 0.1)",
-  },
-  cardLoser: {
+  cardSelected: {
     borderColor: colors.error,
     backgroundColor: "rgba(233, 69, 96, 0.1)",
   },
@@ -91,11 +79,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     marginLeft: spacing.sm,
-  },
-  badgeWinner: {
-    backgroundColor: colors.success,
-  },
-  badgeLoser: {
     backgroundColor: colors.error,
   },
   badgeText: {
