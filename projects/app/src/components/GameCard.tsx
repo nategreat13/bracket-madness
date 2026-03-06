@@ -10,6 +10,7 @@ interface GameCardProps {
   onPick: (teamId: string) => void;
   mode?: "edit" | "locked";
   pickResult?: "correct" | "incorrect" | null;
+  pointsEarned?: number | null;
   topScore?: number | null;
   bottomScore?: number | null;
   gameStatus?: GameStatus;
@@ -131,6 +132,7 @@ export function GameCard({
   onPick,
   mode = "edit",
   pickResult,
+  pointsEarned,
   topScore,
   bottomScore,
   gameStatus,
@@ -207,6 +209,17 @@ export function GameCard({
           <Text style={[styles.statusText, isLive && styles.statusTextLive]}>
             {isLive ? statusDetail || "Live" : "Final"}
           </Text>
+          {isFinal && pointsEarned != null && (
+            <Text
+              style={[
+                styles.pointsText,
+                pointsEarned > 0 && styles.pointsPositive,
+                pointsEarned < 0 && styles.pointsNegative,
+              ]}
+            >
+              {pointsEarned > 0 ? `+${pointsEarned}` : pointsEarned === 0 ? "+0" : `${pointsEarned}`}
+            </Text>
+          )}
         </View>
       )}
     </View>
@@ -328,6 +341,18 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   statusTextLive: {
+    color: colors.error,
+  },
+  pointsText: {
+    fontSize: fontSize.xs,
+    fontWeight: "700",
+    marginLeft: spacing.sm,
+    color: colors.textMuted,
+  },
+  pointsPositive: {
+    color: colors.success,
+  },
+  pointsNegative: {
     color: colors.error,
   },
   liveDot: {

@@ -33,6 +33,7 @@ import type {
   UserBracket,
   SurePickConfig,
   RepickConfig,
+  ScoringMatrix,
   GetUserBracketsResponse,
 } from "@madness/shared";
 
@@ -68,6 +69,7 @@ export default function BracketEditorScreen() {
     null
   );
   const [repickConfig, setRepickConfig] = useState<RepickConfig | null>(null);
+  const [scoringMatrix, setScoringMatrix] = useState<ScoringMatrix | null>(null);
   const [bracket, setBracket] = useState<UserBracket | null>(null);
   const [picks, setPicks] = useState<Record<string, BracketPick>>({});
   const [sureLosers, setSureLosers] = useState<string[]>([]);
@@ -166,9 +168,11 @@ export default function BracketEditorScreen() {
         );
         setSurePickConfig(group.surePickConfig);
         setRepickConfig(group.repickConfig);
+        setScoringMatrix(group.scoringMatrix);
       } else {
         setSurePickConfig(null);
         setRepickConfig(null);
+        setScoringMatrix(null);
       }
     } catch (e: any) {
       setError(e.message || "Could not load bracket data");
@@ -446,6 +450,22 @@ export default function BracketEditorScreen() {
     return pick.pickedTeamId === game.winnerId ? "correct" : "incorrect";
   };
 
+  const getPointsEarned = (game: Game): number | null => {
+    if (!isLocked || game.status !== "post" || !game.winnerId) return null;
+    if (!scoringMatrix || !tournament) return null;
+
+    let points = 0;
+    const pick = picks[game.id];
+    if (pick?.pickedTeamId === game.winnerId) {
+      const team = tournament.teams[pick.pickedTeamId];
+      if (team) points += scoringMatrix[team.seed]?.[game.round] ?? 0;
+    }
+    if (sureLosers.includes(game.winnerId)) {
+      points += surePickConfig?.sureLoserPenalty ?? 0;
+    }
+    return points;
+  };
+
   return (
     <View style={styles.container}>
       {/* Round tabs + Sure Loser tab */}
@@ -603,6 +623,7 @@ export default function BracketEditorScreen() {
                   onPick={(teamId) => handlePick(game.id, teamId)}
                   mode={gameMode}
                   pickResult={getPickResult(game)}
+                  pointsEarned={getPointsEarned(game)}
                   topScore={game.topScore}
                   bottomScore={game.bottomScore}
                   gameStatus={game.status}
