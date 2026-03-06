@@ -5,39 +5,6 @@ import { computeProbabilities } from "../services/what-if";
 
 export const scoringRouter = Router({ mergeParams: true });
 
-// GET /groups/:id/leaderboard
-scoringRouter.get("/../leaderboard", async (req: Request<{ id: string }>, res: Response) => {
-  const { testMode } = req;
-  const groupId = req.params.id;
-
-  const scoresSnap = await dbRef(`scores/${groupId}`, testMode).get();
-  if (!scoresSnap.exists()) {
-    res.json({ entries: [] });
-    return;
-  }
-
-  const scores = scoresSnap.val();
-  const entries = await Promise.all(
-    Object.entries(scores).map(async ([bracketId, scoreData]: [string, any]) => {
-      const userSnap = await db.ref(`users/${scoreData.userId}`).get();
-      const user = userSnap.val();
-      return {
-        userId: scoreData.userId,
-        displayName: user?.displayName || "Unknown",
-        bracketId,
-        bracketName: scoreData.bracketName || "Bracket",
-        totalScore: scoreData.totalScore || 0,
-        bracketScore: scoreData.bracketScore || 0,
-        surePickScore: scoreData.surePickScore || 0,
-        propScore: scoreData.propScore || 0,
-      };
-    })
-  );
-
-  entries.sort((a, b) => b.totalScore - a.totalScore);
-  res.json({ entries });
-});
-
 // POST /groups/:id/score — trigger scoring recalculation
 scoringRouter.post("/", async (req: Request<{ id: string }>, res: Response) => {
   const { testMode } = req;
@@ -100,8 +67,92 @@ scoringRouter.post("/", async (req: Request<{ id: string }>, res: Response) => {
   res.json({ message: "Scoring complete", scores: updates });
 });
 
+// GET /groups/:id/leaderboard
+export async function leaderboardHandler(req: Request<{ id: string }>, res: Response) {
+  const { testMode } = req;
+  const groupId = req.params.id;
+
+  // Load group + tournament
+  const groupSnap = await dbRef(`groups/${groupId}`, testMode).get();
+  if (!groupSnap.exists()) {
+    res.status(404).json({ error: "Group not found" });
+    return;
+  }
+  const group = groupSnap.val();
+
+  const tournamentSnap = await dbRef(`tournaments/${group.tournamentId}`, testMode).get();
+  if (!tournamentSnap.exists()) {
+    res.status(404).json({ error: "Tournament not found" });
+    return;
+  }
+  const tournament = tournamentSnap.val();
+
+  // Load all brackets in group
+  const indexSnap = await dbRef(`groupBrackets/${groupId}`, testMode).get();
+  if (!indexSnap.exists()) {
+    res.json({ entries: [] });
+    return;
+  }
+
+  // Load existing scores (may not exist yet)
+  const scoresSnap = await dbRef(`scores/${groupId}`, testMode).get();
+  const scores = scoresSnap.exists() ? scoresSnap.val() : {};
+
+  const totalGames = Object.keys(tournament.games).length;
+
+  // Find championship game for champion pick resolution
+  const champGame = Object.values(tournament.games as Record<string, any>).find(
+    (g: any) => g.round === "CHAMPIONSHIP"
+  );
+
+  const allUsers = indexSnap.val();
+  const entries = await Promise.all(
+    Object.entries(allUsers).flatMap(([userId, userBracketIds]: [string, any]) =>
+      Object.keys(userBracketIds).map(async (bracketId) => {
+        const [bracketSnap, userSnap] = await Promise.all([
+          dbRef(`brackets/${userId}/${bracketId}`, testMode).get(),
+          db.ref(`users/${userId}`).get(),
+        ]);
+
+        const bracket = bracketSnap.exists() ? bracketSnap.val() : null;
+        const user = userSnap.exists() ? userSnap.val() : null;
+        const scoreData = scores[bracketId] || {};
+
+        const pickCount = bracket ? Object.keys(bracket.picks || {}).length : 0;
+
+        // Resolve champion pick name only if tournament has started
+        let championTeamName: string | null = null;
+        if (tournament.status !== "pre" && bracket && champGame) {
+          const champPick = (bracket.picks || {})[champGame.id];
+          if (champPick?.pickedTeamId) {
+            const team = tournament.teams[champPick.pickedTeamId];
+            championTeamName = team?.name ?? null;
+          }
+        }
+
+        return {
+          userId,
+          displayName: user?.displayName || "Unknown",
+          bracketId,
+          bracketName: bracket?.name || "Bracket",
+          totalScore: scoreData.totalScore || 0,
+          bracketScore: scoreData.bracketScore || 0,
+          surePickScore: scoreData.surePickScore || 0,
+          propScore: scoreData.propScore || 0,
+          pickCount,
+          totalGames,
+          championTeamName,
+        };
+      })
+    )
+  );
+
+  entries.sort((a, b) => b.totalScore - a.totalScore || a.displayName.localeCompare(b.displayName));
+  res.json({ entries });
+}
+
 // GET /groups/:id/probabilities — scenario probability calculator
-scoringRouter.get("/../probabilities", async (req: Request<{ id: string }>, res: Response) => {
+export async function probabilitiesHandler(req: Request<{ id: string }>, res: Response) {
   const { testMode } = req;
   const groupId = req.params.id;
 
@@ -168,4 +219,4 @@ scoringRouter.get("/../probabilities", async (req: Request<{ id: string }>, res:
   );
 
   res.json(result);
-});
+}

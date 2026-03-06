@@ -48,6 +48,9 @@ export interface LeaderboardEntry {
   bracketScore: number;
   surePickScore: number;
   propScore: number;
+  pickCount: number;
+  totalGames: number;
+  championTeamName: string | null;
 }
 
 export interface LeaderboardResponse {

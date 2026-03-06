@@ -200,11 +200,26 @@ export default function GroupDetail() {
       </View>
 
       {activeTab === "leaderboard" ? (
-        <LeaderboardTab entries={entries} />
+        <LeaderboardTab
+          entries={entries}
+          tournamentStatus={tournament?.status ?? "pre"}
+          onViewBracket={(entry) =>
+            router.push({
+              pathname: "/(main)/bracket/view",
+              params: {
+                bracketId: entry.bracketId,
+                userId: entry.userId,
+                groupId: id!,
+                bracketName: `${entry.displayName} — ${entry.bracketName}`,
+              },
+            })
+          }
+        />
       ) : activeTab === "brackets" ? (
         <BracketsTab
           myBrackets={myBrackets}
           creating={creating}
+          isLocked={tournament?.status !== "pre"}
           onCreateBracket={handleCreateBracket}
           onRemoveBracket={handleRemoveBracket}
           onOpenBracket={(b) =>
@@ -231,24 +246,59 @@ export default function GroupDetail() {
 
 // ── Leaderboard Tab ──
 
-function LeaderboardTab({ entries }: { entries: LeaderboardEntry[] }) {
+function LeaderboardTab({
+  entries,
+  tournamentStatus,
+  onViewBracket,
+}: {
+  entries: LeaderboardEntry[];
+  tournamentStatus: "pre" | "active" | "complete";
+  onViewBracket: (entry: LeaderboardEntry) => void;
+}) {
+  const isTappable = tournamentStatus !== "pre";
+
   return (
     <FlatList
       data={entries}
       keyExtractor={(item) => item.bracketId}
-      renderItem={({ item, index }) => (
-        <View style={styles.lbRow}>
-          <Text style={styles.lbRank}>{index + 1}</Text>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.lbName}>{item.displayName}</Text>
-            <Text style={styles.lbBracketName}>{item.bracketName}</Text>
+      renderItem={({ item, index }) => {
+        const isComplete = item.pickCount === item.totalGames && item.totalGames > 0;
+        const row = (
+          <View style={styles.lbRow}>
+            <Text style={styles.lbRank}>{index + 1}</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.lbName}>{item.displayName}</Text>
+              <View style={styles.lbSubRow}>
+                <Text style={styles.lbBracketName}>{item.bracketName}</Text>
+                {isComplete ? (
+                  <Ionicons name="checkmark-circle" size={14} color={colors.success} style={{ marginLeft: 6 }} />
+                ) : (
+                  <Text style={styles.lbCompletion}>{item.pickCount}/{item.totalGames}</Text>
+                )}
+              </View>
+              {isTappable && item.championTeamName && (
+                <Text style={styles.lbChampion}>Champ: {item.championTeamName}</Text>
+              )}
+            </View>
+            <Text style={styles.lbScore}>{item.totalScore}</Text>
+            {isTappable && (
+              <Ionicons name="chevron-forward" size={16} color={colors.textMuted} style={{ marginLeft: 4 }} />
+            )}
           </View>
-          <Text style={styles.lbScore}>{item.totalScore}</Text>
-        </View>
-      )}
+        );
+
+        if (isTappable) {
+          return (
+            <TouchableOpacity onPress={() => onViewBracket(item)} activeOpacity={0.7}>
+              {row}
+            </TouchableOpacity>
+          );
+        }
+        return row;
+      }}
       contentContainerStyle={styles.tabContent}
       ListEmptyComponent={
-        <Text style={styles.emptyHint}>No scores yet</Text>
+        <Text style={styles.emptyHint}>No brackets in this group yet</Text>
       }
     />
   );
@@ -259,12 +309,14 @@ function LeaderboardTab({ entries }: { entries: LeaderboardEntry[] }) {
 function BracketsTab({
   myBrackets,
   creating,
+  isLocked,
   onCreateBracket,
   onRemoveBracket,
   onOpenBracket,
 }: {
   myBrackets: UserBracket[];
   creating: boolean;
+  isLocked: boolean;
   onCreateBracket: () => void;
   onRemoveBracket: (b: UserBracket) => void;
   onOpenBracket: (b: UserBracket) => void;
@@ -287,13 +339,15 @@ function BracketsTab({
               {Object.keys(item.picks || {}).length} picks
             </Text>
           </View>
-          <TouchableOpacity
-            onPress={() => onRemoveBracket(item)}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            style={{ marginRight: spacing.sm }}
-          >
-            <Ionicons name="close-circle" size={22} color={colors.error} />
-          </TouchableOpacity>
+          {!isLocked && (
+            <TouchableOpacity
+              onPress={() => onRemoveBracket(item)}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              style={{ marginRight: spacing.sm }}
+            >
+              <Ionicons name="close-circle" size={22} color={colors.error} />
+            </TouchableOpacity>
+          )}
           <Ionicons
             name="chevron-forward"
             size={20}
@@ -308,14 +362,16 @@ function BracketsTab({
         </Text>
       }
       ListFooterComponent={
-        <View style={{ marginTop: spacing.sm }}>
-          <Button
-            title="Create Bracket"
-            onPress={onCreateBracket}
-            loading={creating}
-            variant="outline"
-          />
-        </View>
+        !isLocked ? (
+          <View style={{ marginTop: spacing.sm }}>
+            <Button
+              title="Create Bracket"
+              onPress={onCreateBracket}
+              loading={creating}
+              variant="outline"
+            />
+          </View>
+        ) : null
       }
     />
   );
@@ -471,9 +527,23 @@ const styles = StyleSheet.create({
     color: colors.text,
     fontSize: fontSize.md,
   },
+  lbSubRow: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
   lbBracketName: {
     color: colors.textMuted,
     fontSize: fontSize.xs,
+  },
+  lbCompletion: {
+    color: colors.textMuted,
+    fontSize: fontSize.xs,
+    marginLeft: 6,
+  },
+  lbChampion: {
+    color: colors.accent,
+    fontSize: fontSize.xs,
+    marginTop: 2,
   },
   lbScore: {
     color: colors.primary,

@@ -156,6 +156,58 @@ bracketsRouter.get("s", async (req: Request<{ id: string }>, res: Response) => {
   res.json({ brackets });
 });
 
+// GET /groups/:id/bracket/:bracketId/view?userId=X — view another user's bracket
+bracketsRouter.get("/:bracketId/view", async (req: Request<{ id: string; bracketId: string }>, res: Response) => {
+  const { uid, testMode } = req as AuthenticatedRequest;
+  const requestingUserId = `user_${uid}`;
+  const groupId = req.params.id;
+  const { bracketId } = req.params;
+  const ownerUserId = req.query.userId as string;
+
+  if (!ownerUserId) {
+    res.status(400).json({ error: "userId query param is required" });
+    return;
+  }
+
+  // Verify requesting user is a member of the group
+  const isMember = await dbRef(`groupMembers/${groupId}/${requestingUserId}`, testMode).get();
+  if (!isMember.exists()) {
+    res.status(403).json({ error: "Not a member of this group" });
+    return;
+  }
+
+  // Verify bracket belongs to this group
+  const indexSnap = await dbRef(`groupBrackets/${groupId}/${ownerUserId}/${bracketId}`, testMode).get();
+  if (!indexSnap.exists()) {
+    res.status(404).json({ error: "Bracket not found in this group" });
+    return;
+  }
+
+  // Load bracket
+  const bracketSnap = await dbRef(`brackets/${ownerUserId}/${bracketId}`, testMode).get();
+  if (!bracketSnap.exists()) {
+    res.status(404).json({ error: "Bracket not found" });
+    return;
+  }
+
+  const bracket = bracketSnap.val();
+
+  // Load tournament to check status
+  const groupSnap = await dbRef(`groups/${groupId}`, testMode).get();
+  const group = groupSnap.val();
+  const tournamentSnap = await dbRef(`tournaments/${group.tournamentId}`, testMode).get();
+  const tournament = tournamentSnap.exists() ? tournamentSnap.val() : null;
+
+  // Only include picks/sureLosers if tournament has started (prevent peeking)
+  if (tournament?.status === "pre") {
+    bracket.picks = {};
+    bracket.sureLosers = [];
+    bracket.repicks = {};
+  }
+
+  res.json({ bracket });
+});
+
 // POST /groups/:id/bracket/:bracketId/sure-picks
 bracketsRouter.post("/:bracketId/sure-picks", async (req: Request<{ id: string; bracketId: string }>, res: Response) => {
   const { uid, testMode } = req as AuthenticatedRequest;

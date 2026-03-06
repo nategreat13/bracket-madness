@@ -11,6 +11,7 @@ export default function BracketLayout() {
     >
       <Stack.Screen name="index" options={{ title: "My Brackets" }} />
       <Stack.Screen name="[id]" options={{ title: "Edit Bracket" }} />
+      <Stack.Screen name="view" options={{ title: "View Bracket" }} />
     </Stack>
   );
 }
