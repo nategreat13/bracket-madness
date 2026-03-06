@@ -620,6 +620,24 @@ export default function BracketEditorScreen() {
                 ? predicted.bottomTeam
                 : undefined;
 
+            // Sure pick badges for R64 games only
+            const topSurePick =
+              game.round === "R64" && mu?.topTeam
+                ? sureWinners.includes(mu.topTeam.id)
+                  ? ("winner" as const)
+                  : sureLosers.includes(mu.topTeam.id)
+                    ? ("loser" as const)
+                    : null
+                : null;
+            const bottomSurePick =
+              game.round === "R64" && mu?.bottomTeam
+                ? sureWinners.includes(mu.bottomTeam.id)
+                  ? ("winner" as const)
+                  : sureLosers.includes(mu.bottomTeam.id)
+                    ? ("loser" as const)
+                    : null
+                : null;
+
             return (
               <View style={styles.gameCardWrapper}>
                 <GameCard
@@ -643,6 +661,8 @@ export default function BracketEditorScreen() {
                   }
                   predictedTopTeam={predictedTop}
                   predictedBottomTeam={predictedBottom}
+                  topSurePick={topSurePick}
+                  bottomSurePick={bottomSurePick}
                 />
               </View>
             );

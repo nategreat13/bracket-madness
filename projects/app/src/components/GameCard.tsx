@@ -18,6 +18,8 @@ interface GameCardProps {
   bottomEliminated?: boolean;
   predictedTopTeam?: Team;
   predictedBottomTeam?: Team;
+  topSurePick?: 'winner' | 'loser' | null;
+  bottomSurePick?: 'winner' | 'loser' | null;
 }
 
 function LiveDot() {
@@ -33,6 +35,7 @@ function TeamRow({
   score,
   isWinner,
   isEliminated,
+  surePick,
 }: {
   team: Team | null;
   isPicked: boolean;
@@ -42,6 +45,7 @@ function TeamRow({
   score?: number | null;
   isWinner?: boolean;
   isEliminated?: boolean;
+  surePick?: 'winner' | 'loser' | null;
 }) {
   if (!team) {
     return (
@@ -73,6 +77,18 @@ function TeamRow({
       >
         {team.name}
       </Text>
+      {surePick && (
+        <View
+          style={[
+            styles.surePickBadge,
+            surePick === "winner" ? styles.surePickBadgeWinner : styles.surePickBadgeLoser,
+          ]}
+        >
+          <Text style={styles.surePickBadgeText}>
+            {surePick === "winner" ? "SW" : "SL"}
+          </Text>
+        </View>
+      )}
       {mode === "locked" && score != null && (
         <Text
           style={[
@@ -130,6 +146,8 @@ export function GameCard({
   bottomEliminated = false,
   predictedTopTeam,
   predictedBottomTeam,
+  topSurePick,
+  bottomSurePick,
 }: GameCardProps) {
   const isLive = gameStatus === "in";
   const isFinal = gameStatus === "post";
@@ -162,6 +180,7 @@ export function GameCard({
         score={topScore}
         isWinner={winnerId === topTeam?.id}
         isEliminated={topEliminated}
+        surePick={topSurePick}
       />
       {predictedTopTeam && (
         <View style={styles.predictionRow}>
@@ -180,6 +199,7 @@ export function GameCard({
         score={bottomScore}
         isWinner={winnerId === bottomTeam?.id}
         isEliminated={bottomEliminated}
+        surePick={bottomSurePick}
       />
       {predictedBottomTeam && (
         <View style={styles.predictionRow}>
@@ -282,6 +302,25 @@ const styles = StyleSheet.create({
   },
   scoreTextWinner: {
     color: colors.text,
+    fontWeight: "700",
+  },
+  surePickBadge: {
+    width: 24,
+    height: 20,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    marginLeft: spacing.sm,
+  },
+  surePickBadgeWinner: {
+    backgroundColor: colors.success,
+  },
+  surePickBadgeLoser: {
+    backgroundColor: colors.error,
+  },
+  surePickBadgeText: {
+    color: colors.text,
+    fontSize: 10,
     fontWeight: "700",
   },
   divider: {
