@@ -1,5 +1,6 @@
-import React, { createContext, useContext, useState, useCallback } from "react";
+import React, { createContext, useContext, useState, useCallback, useEffect } from "react";
 import { apiGet } from "../services/api";
+import { useTestMode } from "./TestModeContext";
 import type { Group } from "@madness/shared";
 
 interface GroupState {
@@ -22,6 +23,7 @@ export function GroupProvider({ children }: { children: React.ReactNode }) {
   const [groups, setGroups] = useState<Group[]>([]);
   const [currentGroup, setCurrentGroup] = useState<Group | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const { testMode } = useTestMode();
 
   const refreshGroups = useCallback(async () => {
     setIsLoading(true);
@@ -34,6 +36,11 @@ export function GroupProvider({ children }: { children: React.ReactNode }) {
       setIsLoading(false);
     }
   }, []);
+
+  // Re-fetch groups when test mode changes
+  useEffect(() => {
+    refreshGroups();
+  }, [testMode]);
 
   return (
     <GroupContext.Provider value={{ groups, currentGroup, isLoading, refreshGroups, setCurrentGroup }}>

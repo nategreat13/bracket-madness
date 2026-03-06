@@ -7,7 +7,8 @@ import {
   TouchableOpacity,
   Alert,
 } from "react-native";
-import { useLocalSearchParams, useNavigation } from "expo-router";
+import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
 import { apiGet, apiPost, apiPut } from "../../../src/services/api";
 import { GameCard } from "../../../src/components/GameCard";
 import { SurePickCard } from "../../../src/components/SurePickCard";
@@ -21,6 +22,7 @@ import {
   roundProgress,
 } from "../../../src/utils/bracket-utils";
 import { useTournament } from "../../../src/hooks/useTournament";
+import { useTestMode } from "../../../src/contexts/TestModeContext";
 import { colors, fontSize, spacing, borderRadius } from "../../../src/theme";
 import type {
   GetGroupResponse,
@@ -48,7 +50,19 @@ type ActiveTab = Round | "SURE_WINNERS" | "SURE_LOSERS";
 export default function BracketEditorScreen() {
   const { id: bracketId } = useLocalSearchParams<{ id: string }>();
   const navigation = useNavigation();
+  const router = useRouter();
   const { tournament, loading: tournamentLoading, error: tournamentError } = useTournament();
+  const { testMode } = useTestMode();
+
+  useEffect(() => {
+    navigation.setOptions({
+      headerLeft: () => (
+        <TouchableOpacity onPress={() => router.back()} style={{ paddingRight: spacing.md }}>
+          <Ionicons name="arrow-back" size={24} color={colors.text} />
+        </TouchableOpacity>
+      ),
+    });
+  }, [navigation, router]);
 
   const [surePickConfig, setSurePickConfig] = useState<SurePickConfig | null>(
     null
@@ -106,7 +120,7 @@ export default function BracketEditorScreen() {
 
   useEffect(() => {
     fetchData();
-  }, [bracketId]);
+  }, [bracketId, testMode]);
 
   const feederMap = useMemo(
     () => (tournament ? buildFeederMap(tournament.games) : {}),

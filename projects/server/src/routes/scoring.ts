@@ -1,5 +1,5 @@
 import { Router, Request, Response } from "express";
-import { db } from "../firebase";
+import { db, dbRef } from "../firebase";
 import { calculateBracketScore, calculateSurePickScore, calculateTotalScore } from "../services/scoring";
 import { computeProbabilities } from "../services/what-if";
 
@@ -7,9 +7,10 @@ export const scoringRouter = Router({ mergeParams: true });
 
 // GET /groups/:id/leaderboard
 scoringRouter.get("/../leaderboard", async (req: Request<{ id: string }>, res: Response) => {
+  const { testMode } = req;
   const groupId = req.params.id;
 
-  const scoresSnap = await db.ref(`scores/${groupId}`).get();
+  const scoresSnap = await dbRef(`scores/${groupId}`, testMode).get();
   if (!scoresSnap.exists()) {
     res.json({ entries: [] });
     return;
@@ -39,23 +40,24 @@ scoringRouter.get("/../leaderboard", async (req: Request<{ id: string }>, res: R
 
 // POST /groups/:id/score — trigger scoring recalculation
 scoringRouter.post("/", async (req: Request<{ id: string }>, res: Response) => {
+  const { testMode } = req;
   const groupId = req.params.id;
 
-  const groupSnap = await db.ref(`groups/${groupId}`).get();
+  const groupSnap = await dbRef(`groups/${groupId}`, testMode).get();
   if (!groupSnap.exists()) {
     res.status(404).json({ error: "Group not found" });
     return;
   }
   const group = groupSnap.val();
 
-  const tournamentSnap = await db.ref(`tournaments/${group.tournamentId}`).get();
+  const tournamentSnap = await dbRef(`tournaments/${group.tournamentId}`, testMode).get();
   if (!tournamentSnap.exists()) {
     res.status(404).json({ error: "Tournament not found" });
     return;
   }
   const tournament = tournamentSnap.val();
 
-  const indexSnap = await db.ref(`groupBrackets/${groupId}`).get();
+  const indexSnap = await dbRef(`groupBrackets/${groupId}`, testMode).get();
   if (!indexSnap.exists()) {
     res.json({ message: "No brackets to score" });
     return;
@@ -68,7 +70,7 @@ scoringRouter.post("/", async (req: Request<{ id: string }>, res: Response) => {
   for (const [userId, userBracketIds] of Object.entries(allUsers) as [string, any][]) {
     const bracketIds = Object.keys(userBracketIds);
     for (const bracketId of bracketIds) {
-      const bracketSnap = await db.ref(`brackets/${userId}/${bracketId}`).get();
+      const bracketSnap = await dbRef(`brackets/${userId}/${bracketId}`, testMode).get();
       if (!bracketSnap.exists()) continue;
       const bracket = bracketSnap.val();
 
@@ -95,36 +97,37 @@ scoringRouter.post("/", async (req: Request<{ id: string }>, res: Response) => {
     }
   }
 
-  await db.ref(`scores/${groupId}`).set(updates);
+  await dbRef(`scores/${groupId}`, testMode).set(updates);
   res.json({ message: "Scoring complete", scores: updates });
 });
 
 // GET /groups/:id/probabilities — scenario probability calculator
 scoringRouter.get("/../probabilities", async (req: Request<{ id: string }>, res: Response) => {
+  const { testMode } = req;
   const groupId = req.params.id;
 
-  const groupSnap = await db.ref(`groups/${groupId}`).get();
+  const groupSnap = await dbRef(`groups/${groupId}`, testMode).get();
   if (!groupSnap.exists()) {
     res.status(404).json({ error: "Group not found" });
     return;
   }
   const group = groupSnap.val();
 
-  const tournamentSnap = await db.ref(`tournaments/${group.tournamentId}`).get();
+  const tournamentSnap = await dbRef(`tournaments/${group.tournamentId}`, testMode).get();
   if (!tournamentSnap.exists()) {
     res.status(404).json({ error: "Tournament not found" });
     return;
   }
   const tournament = tournamentSnap.val();
 
-  const indexSnap = await db.ref(`groupBrackets/${groupId}`).get();
+  const indexSnap = await dbRef(`groupBrackets/${groupId}`, testMode).get();
   if (!indexSnap.exists()) {
     res.json({ probabilities: [], remainingGames: 0, totalScenarios: 0, method: 'brute_force' });
     return;
   }
 
   // Load current scores
-  const scoresSnap = await db.ref(`scores/${groupId}`).get();
+  const scoresSnap = await dbRef(`scores/${groupId}`, testMode).get();
   const currentScores = scoresSnap.exists() ? scoresSnap.val() : {};
 
   const allUsers = indexSnap.val();
@@ -138,7 +141,7 @@ scoringRouter.get("/../probabilities", async (req: Request<{ id: string }>, res:
 
       await Promise.all(
         bracketIds.map(async (bracketId) => {
-          const bracketSnap = await db.ref(`brackets/${userId}/${bracketId}`).get();
+          const bracketSnap = await dbRef(`brackets/${userId}/${bracketId}`, testMode).get();
           if (!bracketSnap.exists()) return;
           const bracket = bracketSnap.val();
 

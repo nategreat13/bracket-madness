@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { authenticate, AuthenticatedRequest } from "../middleware/authenticate";
-import { db } from "../firebase";
+import { db, dbRef } from "../firebase";
 import { bracketsRouter } from "./brackets";
 import { scoringRouter } from "./scoring";
 import { propsRouter } from "./props";
@@ -12,10 +12,10 @@ groupsRouter.use(authenticate);
 
 // GET /groups — list user's groups
 groupsRouter.get("/", async (req, res) => {
-  const { uid } = req as AuthenticatedRequest;
+  const { uid, testMode } = req as AuthenticatedRequest;
   const userId = `user_${uid}`;
 
-  const snap = await db.ref(`userGroups/${userId}`).get();
+  const snap = await dbRef(`userGroups/${userId}`, testMode).get();
   if (!snap.exists()) {
     res.json({ groups: [] });
     return;
@@ -24,7 +24,7 @@ groupsRouter.get("/", async (req, res) => {
   const groupIds = Object.keys(snap.val());
   const groups = await Promise.all(
     groupIds.map(async (id) => {
-      const g = await db.ref(`groups/${id}`).get();
+      const g = await dbRef(`groups/${id}`, testMode).get();
       return g.val();
     })
   );
@@ -34,7 +34,7 @@ groupsRouter.get("/", async (req, res) => {
 
 // POST /groups — create group
 groupsRouter.post("/", async (req, res) => {
-  const { uid } = req as AuthenticatedRequest;
+  const { uid, testMode } = req as AuthenticatedRequest;
   const userId = `user_${uid}`;
   const { name, tournamentId } = req.body;
 
@@ -71,9 +71,9 @@ groupsRouter.post("/", async (req, res) => {
   };
 
   await Promise.all([
-    db.ref(`groups/${id}`).set(group),
-    db.ref(`groupMembers/${id}/${userId}`).set(true),
-    db.ref(`userGroups/${userId}/${id}`).set(true),
+    dbRef(`groups/${id}`, testMode).set(group),
+    dbRef(`groupMembers/${id}/${userId}`, testMode).set(true),
+    dbRef(`userGroups/${userId}/${id}`, testMode).set(true),
   ]);
 
   res.json({ group });
@@ -81,17 +81,17 @@ groupsRouter.post("/", async (req, res) => {
 
 // GET /groups/:id — get group details
 groupsRouter.get("/:id", async (req, res) => {
-  const { uid } = req as AuthenticatedRequest;
+  const { uid, testMode } = req as AuthenticatedRequest;
   const userId = `user_${uid}`;
   const { id } = req.params;
 
-  const isMember = await db.ref(`groupMembers/${id}/${userId}`).get();
+  const isMember = await dbRef(`groupMembers/${id}/${userId}`, testMode).get();
   if (!isMember.exists()) {
     res.status(403).json({ error: "Not a member of this group" });
     return;
   }
 
-  const snap = await db.ref(`groups/${id}`).get();
+  const snap = await dbRef(`groups/${id}`, testMode).get();
   if (!snap.exists()) {
     res.status(404).json({ error: "Group not found" });
     return;
@@ -102,11 +102,11 @@ groupsRouter.get("/:id", async (req, res) => {
 
 // PUT /groups/:id — update group settings (leader only)
 groupsRouter.put("/:id", async (req, res) => {
-  const { uid } = req as AuthenticatedRequest;
+  const { uid, testMode } = req as AuthenticatedRequest;
   const userId = `user_${uid}`;
   const { id } = req.params;
 
-  const snap = await db.ref(`groups/${id}`).get();
+  const snap = await dbRef(`groups/${id}`, testMode).get();
   if (!snap.exists()) {
     res.status(404).json({ error: "Group not found" });
     return;
@@ -129,14 +129,14 @@ groupsRouter.put("/:id", async (req, res) => {
     }
   }
 
-  await db.ref(`groups/${id}`).update(updates);
-  const updated = await db.ref(`groups/${id}`).get();
+  await dbRef(`groups/${id}`, testMode).update(updates);
+  const updated = await dbRef(`groups/${id}`, testMode).get();
   res.json({ group: updated.val() });
 });
 
 // POST /groups/join — join via invite code
 groupsRouter.post("/join", async (req, res) => {
-  const { uid } = req as AuthenticatedRequest;
+  const { uid, testMode } = req as AuthenticatedRequest;
   const userId = `user_${uid}`;
   const { inviteCode } = req.body;
 
@@ -145,7 +145,7 @@ groupsRouter.post("/join", async (req, res) => {
     return;
   }
 
-  const snap = await db.ref("groups").orderByChild("inviteCode").equalTo(inviteCode).get();
+  const snap = await dbRef("groups", testMode).orderByChild("inviteCode").equalTo(inviteCode).get();
   if (!snap.exists()) {
     res.status(404).json({ error: "Invalid invite code" });
     return;
@@ -154,8 +154,8 @@ groupsRouter.post("/join", async (req, res) => {
   const [groupId, group] = Object.entries(snap.val())[0] as [string, any];
 
   await Promise.all([
-    db.ref(`groupMembers/${groupId}/${userId}`).set(true),
-    db.ref(`userGroups/${userId}/${groupId}`).set(true),
+    dbRef(`groupMembers/${groupId}/${userId}`, testMode).set(true),
+    dbRef(`userGroups/${userId}/${groupId}`, testMode).set(true),
   ]);
 
   res.json({ group });
@@ -163,17 +163,17 @@ groupsRouter.post("/join", async (req, res) => {
 
 // GET /groups/:id/members — list members
 groupsRouter.get("/:id/members", async (req, res) => {
-  const { uid } = req as AuthenticatedRequest;
+  const { uid, testMode } = req as AuthenticatedRequest;
   const userId = `user_${uid}`;
   const { id } = req.params;
 
-  const isMember = await db.ref(`groupMembers/${id}/${userId}`).get();
+  const isMember = await dbRef(`groupMembers/${id}/${userId}`, testMode).get();
   if (!isMember.exists()) {
     res.status(403).json({ error: "Not a member of this group" });
     return;
   }
 
-  const snap = await db.ref(`groupMembers/${id}`).get();
+  const snap = await dbRef(`groupMembers/${id}`, testMode).get();
   if (!snap.exists()) {
     res.json({ members: [] });
     return;
@@ -192,7 +192,7 @@ groupsRouter.get("/:id/members", async (req, res) => {
 
 // POST /groups/:id/brackets/add — assign bracket to group
 groupsRouter.post("/:id/brackets/add", async (req, res) => {
-  const { uid } = req as AuthenticatedRequest;
+  const { uid, testMode } = req as AuthenticatedRequest;
   const userId = `user_${uid}`;
   const groupId = req.params.id;
   const { bracketId } = req.body;
@@ -203,15 +203,15 @@ groupsRouter.post("/:id/brackets/add", async (req, res) => {
   }
 
   // Verify membership
-  const isMember = await db.ref(`groupMembers/${groupId}/${userId}`).get();
+  const isMember = await dbRef(`groupMembers/${groupId}/${userId}`, testMode).get();
   if (!isMember.exists()) {
     res.status(403).json({ error: "Not a member of this group" });
     return;
   }
 
   // Verify bracket exists and belongs to user
-  const bracketRef = db.ref(`brackets/${userId}/${bracketId}`);
-  const bracketSnap = await bracketRef.get();
+  const bracketRefNode = dbRef(`brackets/${userId}/${bracketId}`, testMode);
+  const bracketSnap = await bracketRefNode.get();
   if (!bracketSnap.exists()) {
     res.status(404).json({ error: "Bracket not found" });
     return;
@@ -224,11 +224,11 @@ groupsRouter.post("/:id/brackets/add", async (req, res) => {
   }
 
   // Check maxBracketsPerUser limit
-  const groupSnap = await db.ref(`groups/${groupId}`).get();
+  const groupSnap = await dbRef(`groups/${groupId}`, testMode).get();
   const group = groupSnap.val();
   const maxBrackets = group.maxBracketsPerUser || 1;
 
-  const existingSnap = await db.ref(`groupBrackets/${groupId}/${userId}`).get();
+  const existingSnap = await dbRef(`groupBrackets/${groupId}/${userId}`, testMode).get();
   const existingCount = existingSnap.exists() ? Object.keys(existingSnap.val()).length : 0;
 
   if (existingCount >= maxBrackets) {
@@ -238,17 +238,17 @@ groupsRouter.post("/:id/brackets/add", async (req, res) => {
 
   // Assign bracket to group
   await Promise.all([
-    bracketRef.update({ groupId }),
-    db.ref(`groupBrackets/${groupId}/${userId}/${bracketId}`).set(true),
+    bracketRefNode.update({ groupId }),
+    dbRef(`groupBrackets/${groupId}/${userId}/${bracketId}`, testMode).set(true),
   ]);
 
-  const updated = await bracketRef.get();
+  const updated = await bracketRefNode.get();
   res.json({ bracket: updated.val() });
 });
 
 // POST /groups/:id/brackets/remove — unassign bracket from group
 groupsRouter.post("/:id/brackets/remove", async (req, res) => {
-  const { uid } = req as AuthenticatedRequest;
+  const { uid, testMode } = req as AuthenticatedRequest;
   const userId = `user_${uid}`;
   const groupId = req.params.id;
   const { bracketId } = req.body;
@@ -258,8 +258,8 @@ groupsRouter.post("/:id/brackets/remove", async (req, res) => {
     return;
   }
 
-  const bracketRef = db.ref(`brackets/${userId}/${bracketId}`);
-  const bracketSnap = await bracketRef.get();
+  const bracketRefNode = dbRef(`brackets/${userId}/${bracketId}`, testMode);
+  const bracketSnap = await bracketRefNode.get();
   if (!bracketSnap.exists()) {
     res.status(404).json({ error: "Bracket not found" });
     return;
@@ -273,19 +273,19 @@ groupsRouter.post("/:id/brackets/remove", async (req, res) => {
 
   // Remove from group and clean up sure picks / repicks
   await Promise.all([
-    bracketRef.update({
+    bracketRefNode.update({
       groupId: null,
       sureWinners: [],
       sureLosers: [],
       repicksUsed: 0,
       repicks: {},
     }),
-    db.ref(`groupBrackets/${groupId}/${userId}/${bracketId}`).remove(),
-    db.ref(`surePicks/${groupId}/${userId}/${bracketId}`).remove(),
-    db.ref(`repicks/${groupId}/${userId}/${bracketId}`).remove(),
+    dbRef(`groupBrackets/${groupId}/${userId}/${bracketId}`, testMode).remove(),
+    dbRef(`surePicks/${groupId}/${userId}/${bracketId}`, testMode).remove(),
+    dbRef(`repicks/${groupId}/${userId}/${bracketId}`, testMode).remove(),
   ]);
 
-  const updated = await bracketRef.get();
+  const updated = await bracketRefNode.get();
   res.json({ bracket: updated.val() });
 });
 

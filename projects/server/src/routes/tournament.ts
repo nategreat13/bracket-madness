@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { authenticate } from "../middleware/authenticate";
-import { db } from "../firebase";
+import { db, dbRef } from "../firebase";
 import { updateLiveScores } from "../services/live-scores";
 
 export const tournamentRouter = Router();
@@ -8,8 +8,9 @@ export const tournamentRouter = Router();
 tournamentRouter.use(authenticate);
 
 // GET /tournament — get current tournament data
-tournamentRouter.get("/", async (_req, res) => {
-  const snap = await db.ref("tournaments").get();
+tournamentRouter.get("/", async (req, res) => {
+  const { testMode } = req;
+  const snap = await dbRef("tournaments", testMode).get();
   if (!snap.exists()) {
     res.status(404).json({ error: "No tournament found" });
     return;

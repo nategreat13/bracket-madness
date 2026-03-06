@@ -1,6 +1,6 @@
 import { Router, Request, Response } from "express";
 import { authenticate, AuthenticatedRequest } from "../middleware/authenticate";
-import { db } from "../firebase";
+import { db, dbRef } from "../firebase";
 
 // ── Standalone brackets router (mounted at /brackets) ──
 
@@ -9,11 +9,11 @@ standaloneBracketsRouter.use(authenticate);
 
 // POST /brackets — create a new bracket (no group)
 standaloneBracketsRouter.post("/", async (req: Request, res: Response) => {
-  const { uid } = req as AuthenticatedRequest;
+  const { uid, testMode } = req as AuthenticatedRequest;
   const userId = `user_${uid}`;
   const { name } = req.body;
 
-  const existingSnap = await db.ref(`brackets/${userId}`).get();
+  const existingSnap = await dbRef(`brackets/${userId}`, testMode).get();
   const existingCount = existingSnap.exists() ? Object.keys(existingSnap.val()).length : 0;
 
   const bracketName = name || `Bracket ${existingCount + 1}`;
@@ -33,16 +33,16 @@ standaloneBracketsRouter.post("/", async (req: Request, res: Response) => {
     lockedAt: null,
   };
 
-  await db.ref(`brackets/${userId}/${newId}`).set(bracket);
+  await dbRef(`brackets/${userId}/${newId}`, testMode).set(bracket);
   res.json({ bracket });
 });
 
 // GET /brackets — list all user's brackets
 standaloneBracketsRouter.get("/", async (req: Request, res: Response) => {
-  const { uid } = req as AuthenticatedRequest;
+  const { uid, testMode } = req as AuthenticatedRequest;
   const userId = `user_${uid}`;
 
-  const snap = await db.ref(`brackets/${userId}`).get();
+  const snap = await dbRef(`brackets/${userId}`, testMode).get();
   if (!snap.exists()) {
     res.json({ brackets: [] });
     return;
@@ -54,13 +54,13 @@ standaloneBracketsRouter.get("/", async (req: Request, res: Response) => {
 
 // PUT /brackets/:id — update bracket (name and/or picks)
 standaloneBracketsRouter.put("/:id", async (req: Request<{ id: string }>, res: Response) => {
-  const { uid } = req as AuthenticatedRequest;
+  const { uid, testMode } = req as AuthenticatedRequest;
   const userId = `user_${uid}`;
   const bracketId = req.params.id;
   const { name, picks } = req.body;
 
-  const bracketRef = db.ref(`brackets/${userId}/${bracketId}`);
-  const existing = await bracketRef.get();
+  const bracketRefNode = dbRef(`brackets/${userId}/${bracketId}`, testMode);
+  const existing = await bracketRefNode.get();
   if (!existing.exists()) {
     res.status(404).json({ error: "Bracket not found" });
     return;
@@ -70,8 +70,8 @@ standaloneBracketsRouter.put("/:id", async (req: Request<{ id: string }>, res: R
   if (name !== undefined) updates.name = name;
   if (picks !== undefined) updates.picks = picks;
 
-  await bracketRef.update(updates);
-  const snap = await bracketRef.get();
+  await bracketRefNode.update(updates);
+  const snap = await bracketRefNode.get();
   res.json({ bracket: snap.val() });
 });
 
@@ -81,7 +81,7 @@ export const bracketsRouter = Router({ mergeParams: true });
 
 // POST /groups/:id/bracket — update picks on a bracket (bracketId required)
 bracketsRouter.post("/", async (req: Request<{ id: string }>, res: Response) => {
-  const { uid } = req as AuthenticatedRequest;
+  const { uid, testMode } = req as AuthenticatedRequest;
   const userId = `user_${uid}`;
   const { picks, bracketId } = req.body;
 
@@ -90,28 +90,28 @@ bracketsRouter.post("/", async (req: Request<{ id: string }>, res: Response) => 
     return;
   }
 
-  const bracketRef = db.ref(`brackets/${userId}/${bracketId}`);
-  const existing = await bracketRef.get();
+  const bracketRefNode = dbRef(`brackets/${userId}/${bracketId}`, testMode);
+  const existing = await bracketRefNode.get();
   if (!existing.exists()) {
     res.status(404).json({ error: "Bracket not found" });
     return;
   }
 
-  await bracketRef.update({
+  await bracketRefNode.update({
     picks: picks || {},
     submittedAt: Date.now(),
   });
-  const snap = await bracketRef.get();
+  const snap = await bracketRefNode.get();
   res.json({ bracket: snap.val() });
 });
 
 // GET /groups/:id/bracket — get current user's brackets for this group
 bracketsRouter.get("/", async (req: Request<{ id: string }>, res: Response) => {
-  const { uid } = req as AuthenticatedRequest;
+  const { uid, testMode } = req as AuthenticatedRequest;
   const userId = `user_${uid}`;
   const groupId = req.params.id;
 
-  const indexSnap = await db.ref(`groupBrackets/${groupId}/${userId}`).get();
+  const indexSnap = await dbRef(`groupBrackets/${groupId}/${userId}`, testMode).get();
   if (!indexSnap.exists()) {
     res.json({ brackets: [] });
     return;
@@ -120,7 +120,7 @@ bracketsRouter.get("/", async (req: Request<{ id: string }>, res: Response) => {
   const bracketIds = Object.keys(indexSnap.val());
   const brackets = await Promise.all(
     bracketIds.map(async (bid) => {
-      const snap = await db.ref(`brackets/${userId}/${bid}`).get();
+      const snap = await dbRef(`brackets/${userId}/${bid}`, testMode).get();
       return snap.val();
     })
   );
@@ -130,9 +130,10 @@ bracketsRouter.get("/", async (req: Request<{ id: string }>, res: Response) => {
 
 // GET /groups/:id/brackets — get all brackets in group (all users)
 bracketsRouter.get("s", async (req: Request<{ id: string }>, res: Response) => {
+  const { testMode } = req;
   const groupId = req.params.id;
 
-  const indexSnap = await db.ref(`groupBrackets/${groupId}`).get();
+  const indexSnap = await dbRef(`groupBrackets/${groupId}`, testMode).get();
   if (!indexSnap.exists()) {
     res.json({ brackets: [] });
     return;
@@ -146,7 +147,7 @@ bracketsRouter.get("s", async (req: Request<{ id: string }>, res: Response) => {
       const bracketIds = Object.keys(userBracketIds);
       await Promise.all(
         bracketIds.map(async (bid) => {
-          const snap = await db.ref(`brackets/${userId}/${bid}`).get();
+          const snap = await dbRef(`brackets/${userId}/${bid}`, testMode).get();
           if (snap.exists()) brackets.push(snap.val());
         })
       );
@@ -158,25 +159,25 @@ bracketsRouter.get("s", async (req: Request<{ id: string }>, res: Response) => {
 
 // POST /groups/:id/bracket/:bracketId/sure-picks
 bracketsRouter.post("/:bracketId/sure-picks", async (req: Request<{ id: string; bracketId: string }>, res: Response) => {
-  const { uid } = req as AuthenticatedRequest;
+  const { uid, testMode } = req as AuthenticatedRequest;
   const userId = `user_${uid}`;
   const groupId = req.params.id;
   const { bracketId } = req.params;
   const { sureWinners, sureLosers } = req.body;
 
-  const bracketRef = db.ref(`brackets/${userId}/${bracketId}`);
-  const bracketSnap = await bracketRef.get();
+  const bracketRefNode = dbRef(`brackets/${userId}/${bracketId}`, testMode);
+  const bracketSnap = await bracketRefNode.get();
   if (!bracketSnap.exists()) {
     res.status(404).json({ error: "Bracket not found" });
     return;
   }
 
-  await db.ref(`surePicks/${groupId}/${userId}/${bracketId}`).set({
+  await dbRef(`surePicks/${groupId}/${userId}/${bracketId}`, testMode).set({
     sureWinners: sureWinners || [],
     sureLosers: sureLosers || [],
   });
 
-  await bracketRef.update({
+  await bracketRefNode.update({
     sureWinners: sureWinners || [],
     sureLosers: sureLosers || [],
   });
@@ -186,7 +187,7 @@ bracketsRouter.post("/:bracketId/sure-picks", async (req: Request<{ id: string; 
 
 // POST /groups/:id/bracket/:bracketId/repicks
 bracketsRouter.post("/:bracketId/repicks", async (req: Request<{ id: string; bracketId: string }>, res: Response) => {
-  const { uid } = req as AuthenticatedRequest;
+  const { uid, testMode } = req as AuthenticatedRequest;
   const userId = `user_${uid}`;
   const groupId = req.params.id;
   const { bracketId } = req.params;
@@ -197,15 +198,15 @@ bracketsRouter.post("/:bracketId/repicks", async (req: Request<{ id: string; bra
     return;
   }
 
-  const bracketRef = db.ref(`brackets/${userId}/${bracketId}`);
-  const bracketSnap = await bracketRef.get();
+  const bracketRefNode = dbRef(`brackets/${userId}/${bracketId}`, testMode);
+  const bracketSnap = await bracketRefNode.get();
   if (!bracketSnap.exists()) {
     res.status(404).json({ error: "Bracket not found" });
     return;
   }
 
   const bracket = bracketSnap.val();
-  const groupSnap = await db.ref(`groups/${groupId}`).get();
+  const groupSnap = await dbRef(`groups/${groupId}`, testMode).get();
   const group = groupSnap.val();
 
   if (!group.repickConfig.enabled) {
@@ -219,12 +220,12 @@ bracketsRouter.post("/:bracketId/repicks", async (req: Request<{ id: string; bra
     return;
   }
 
-  await bracketRef.update({
+  await bracketRefNode.update({
     repicks: { ...bracket.repicks, ...repicks },
     repicksUsed: bracket.repicksUsed + repickCount,
   });
 
-  await db.ref(`repicks/${groupId}/${userId}/${bracketId}`).set({
+  await dbRef(`repicks/${groupId}/${userId}/${bracketId}`, testMode).set({
     ...bracket.repicks,
     ...repicks,
   });

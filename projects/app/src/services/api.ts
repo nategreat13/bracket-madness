@@ -1,7 +1,8 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { firebaseAuth } from "../firebase";
 
 const API_BASE = __DEV__
-  ? "http://localhost:3000"
+  ? "http://localhost:3001"
   : "https://api-XXXXX.cloudfunctions.net";
 
 async function getAuthHeaders(): Promise<Record<string, string>> {
@@ -9,7 +10,14 @@ async function getAuthHeaders(): Promise<Record<string, string>> {
   if (!user) return {};
 
   const token = await user.getIdToken();
-  return { Authorization: `Bearer ${token}` };
+  const headers: Record<string, string> = { Authorization: `Bearer ${token}` };
+
+  const testMode = await AsyncStorage.getItem("madness_test_mode");
+  if (testMode === "true") {
+    headers["X-Test-Mode"] = "true";
+  }
+
+  return headers;
 }
 
 export async function apiGet<T>(path: string): Promise<T> {
