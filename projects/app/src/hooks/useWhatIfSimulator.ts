@@ -42,7 +42,7 @@ export function useWhatIfSimulator(
   const feederMap = useMemo(() => buildFeederMap(games), [games]);
 
   const remainingGames = useMemo(
-    () => Object.values(games).filter(g => g.winnerId === null),
+    () => Object.values(games).filter(g => !g.winnerId),
     [games]
   );
 
@@ -50,7 +50,7 @@ export function useWhatIfSimulator(
     const byRound = gamesByRound(games);
     const result: Record<string, Game[]> = {};
     for (const round of ROUND_ORDER) {
-      const roundRemaining = byRound[round].filter(g => g.winnerId === null);
+      const roundRemaining = byRound[round].filter(g => !g.winnerId);
       if (roundRemaining.length > 0) {
         result[round] = roundRemaining;
       }
@@ -111,7 +111,7 @@ export function useWhatIfSimulator(
   }, [brackets, games, teams, scoringMatrix, whatIfPicks]);
 
   const whatIfComplete = useMemo(
-    () => remainingGames.length > 0 && remainingGames.every(g => whatIfPicks[g.id]),
+    () => remainingGames.length > 0 && remainingGames.every(g => !!whatIfPicks[g.id]),
     [remainingGames, whatIfPicks]
   );
 

@@ -128,7 +128,7 @@ bracketsRouter.get("/", async (req: Request<{ id: string }>, res: Response) => {
 });
 
 // GET /groups/:id/brackets — get all brackets in group (all users)
-bracketsRouter.get("s", async (req: Request<{ id: string }>, res: Response) => {
+export async function allBracketsHandler(req: Request<{ id: string }>, res: Response) {
   const { testMode } = req;
   const groupId = req.params.id;
 
@@ -154,7 +154,7 @@ bracketsRouter.get("s", async (req: Request<{ id: string }>, res: Response) => {
   );
 
   res.json({ brackets });
-});
+}
 
 // GET /groups/:id/bracket/:bracketId/view?userId=X — view another user's bracket
 bracketsRouter.get("/:bracketId/view", async (req: Request<{ id: string; bracketId: string }>, res: Response) => {

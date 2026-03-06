@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { authenticate, AuthenticatedRequest } from "../middleware/authenticate";
 import { db, dbRef } from "../firebase";
-import { bracketsRouter } from "./brackets";
+import { bracketsRouter, allBracketsHandler } from "./brackets";
 import { scoringRouter, leaderboardHandler, probabilitiesHandler } from "./scoring";
 import { propsRouter } from "./props";
 import crypto from "crypto";
@@ -289,3 +289,4 @@ groupsRouter.use("/:id/score", scoringRouter);
 groupsRouter.use("/:id/props", propsRouter);
 groupsRouter.get("/:id/leaderboard", leaderboardHandler);
 groupsRouter.get("/:id/probabilities", probabilitiesHandler);
+groupsRouter.get("/:id/brackets", allBracketsHandler);

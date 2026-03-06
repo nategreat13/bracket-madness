@@ -5,8 +5,8 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  ActivityIndicator,
 } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import type {
   Group,
   Tournament,
@@ -79,6 +79,7 @@ export function WhatIfTab({
   const [selectedRound, setSelectedRound] = useState<Round>(roundsWithGames[0] || "R64");
   const [probData, setProbData] = useState<WhatIfProbabilityResponse | null>(null);
   const [probLoading, setProbLoading] = useState(false);
+  const [showLeaderboard, setShowLeaderboard] = useState(true);
 
   const roundGames = remainingByRound[selectedRound] || [];
 
@@ -106,6 +107,64 @@ export function WhatIfTab({
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
+      {/* Simulated leaderboard — collapsible */}
+      <TouchableOpacity
+        style={styles.sectionHeader}
+        onPress={() => setShowLeaderboard(!showLeaderboard)}
+        activeOpacity={0.7}
+      >
+        <Text style={styles.sectionHeaderText}>Simulated Standings</Text>
+        <Ionicons
+          name={showLeaderboard ? "chevron-up" : "chevron-down"}
+          size={18}
+          color={colors.textMuted}
+        />
+      </TouchableOpacity>
+
+      {showLeaderboard && (
+        <>
+          <SectionCard title="Leaderboard">
+            {simulatedLeaderboard.map(entry => {
+              const isOwn = entry.userId === userId;
+              return (
+                <View
+                  key={entry.bracketId}
+                  style={[styles.lbRow, isOwn && styles.lbRowOwn]}
+                >
+                  <Text style={styles.lbRank}>{entry.rank}</Text>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.lbName}>{entry.displayName}</Text>
+                    <Text style={styles.lbBracketName}>{entry.bracketName}</Text>
+                  </View>
+                  <View style={styles.lbScoreCol}>
+                    <Text style={styles.lbScore}>{entry.simulatedScore}</Text>
+                    {entry.delta !== 0 && (
+                      <Text style={[styles.lbDelta, entry.delta > 0 ? styles.deltaUp : styles.deltaDown]}>
+                        {entry.delta > 0 ? "+" : ""}{entry.delta}
+                      </Text>
+                    )}
+                  </View>
+                </View>
+              );
+            })}
+            {simulatedLeaderboard.length === 0 && (
+              <Text style={styles.emptyText}>No brackets to show</Text>
+            )}
+          </SectionCard>
+
+          {/* Probability calculator */}
+          <Button
+            title="Calculate Win Probabilities"
+            onPress={handleCalculateProbabilities}
+            loading={probLoading}
+            variant="secondary"
+            style={{ marginBottom: spacing.md }}
+          />
+
+          {probData && <ProbabilityResults data={probData} />}
+        </>
+      )}
+
       {/* Round tabs */}
       <View style={styles.roundBar}>
         {roundsWithGames.map(round => (
@@ -177,47 +236,6 @@ export function WhatIfTab({
         />
       )}
 
-      {/* Simulated leaderboard */}
-      <SectionCard title="Simulated Leaderboard">
-        {simulatedLeaderboard.map(entry => {
-          const isOwn = entry.userId === userId;
-          return (
-            <View
-              key={entry.bracketId}
-              style={[styles.lbRow, isOwn && styles.lbRowOwn]}
-            >
-              <Text style={styles.lbRank}>{entry.rank}</Text>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.lbName}>{entry.displayName}</Text>
-                <Text style={styles.lbBracketName}>{entry.bracketName}</Text>
-              </View>
-              <View style={styles.lbScoreCol}>
-                <Text style={styles.lbScore}>{entry.simulatedScore}</Text>
-                {entry.delta !== 0 && (
-                  <Text style={[styles.lbDelta, entry.delta > 0 ? styles.deltaUp : styles.deltaDown]}>
-                    {entry.delta > 0 ? "+" : ""}{entry.delta}
-                  </Text>
-                )}
-              </View>
-            </View>
-          );
-        })}
-        {simulatedLeaderboard.length === 0 && (
-          <Text style={styles.emptyText}>No brackets to show</Text>
-        )}
-      </SectionCard>
-
-      {/* Probability calculator */}
-      <Button
-        title="Calculate Win Probabilities"
-        onPress={handleCalculateProbabilities}
-        loading={probLoading}
-        variant="secondary"
-        style={{ marginBottom: spacing.md }}
-      />
-
-      {probData && <ProbabilityResults data={probData} />}
-
       <View style={{ height: spacing.xxl }} />
     </ScrollView>
   );
@@ -238,6 +256,18 @@ const styles = StyleSheet.create({
     fontSize: fontSize.sm,
     fontStyle: "italic",
     textAlign: "center",
+  },
+  sectionHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingVertical: spacing.sm,
+    marginBottom: spacing.xs,
+  },
+  sectionHeaderText: {
+    color: colors.text,
+    fontSize: fontSize.md,
+    fontWeight: "700",
   },
   roundBar: {
     flexDirection: "row",
