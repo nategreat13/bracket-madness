@@ -3,11 +3,14 @@ import { View, Text, StyleSheet } from "react-native";
 import { signOut } from "firebase/auth";
 import { firebaseAuth } from "../../../src/firebase";
 import { useAuth } from "../../../src/contexts/AuthContext";
+import { useTestMode } from "../../../src/contexts/TestModeContext";
 import { Button } from "../../../src/components/Button";
+import { ToggleRow } from "../../../src/components/ToggleRow";
 import { colors, fontSize, spacing, borderRadius } from "../../../src/theme";
 
 export default function ProfileScreen() {
   const { profile, firebaseUser } = useAuth();
+  const { testMode, setTestMode } = useTestMode();
 
   const handleSignOut = async () => {
     await signOut(firebaseAuth);
@@ -19,6 +22,22 @@ export default function ProfileScreen() {
         <Text style={styles.name}>{profile?.displayName || "User"}</Text>
         <Text style={styles.email}>{firebaseUser?.email}</Text>
       </View>
+
+      {__DEV__ && (
+        <View style={[styles.card, { marginTop: spacing.lg }]}>
+          <Text style={styles.sectionTitle}>Dev Tools</Text>
+          <ToggleRow
+            label="Test Mode"
+            value={testMode}
+            onValueChange={setTestMode}
+          />
+          {testMode && (
+            <Text style={styles.hint}>
+              Reading tournament data from test/ path
+            </Text>
+          )}
+        </View>
+      )}
 
       <Button
         title="Sign Out"
@@ -54,5 +73,20 @@ const styles = StyleSheet.create({
   email: {
     color: colors.textSecondary,
     fontSize: fontSize.md,
+  },
+  sectionTitle: {
+    color: colors.textSecondary,
+    fontSize: fontSize.sm,
+    fontWeight: "600",
+    textTransform: "uppercase",
+    letterSpacing: 1,
+    marginBottom: spacing.sm,
+    alignSelf: "flex-start",
+  },
+  hint: {
+    color: colors.warning,
+    fontSize: fontSize.xs,
+    marginTop: spacing.xs,
+    alignSelf: "flex-start",
   },
 });

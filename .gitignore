@@ -6,3 +6,4 @@ projects/server/shared/
 .secret.local
 service-account.json
 .claude/
+.cache/

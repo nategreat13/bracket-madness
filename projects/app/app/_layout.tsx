@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { View } from "react-native";
 import { AuthProvider, useAuth } from "../src/contexts/AuthContext";
 import { GroupProvider } from "../src/contexts/GroupContext";
+import { TestModeProvider } from "../src/contexts/TestModeContext";
 import { colors } from "../src/theme";
 
 function AuthGate() {
@@ -30,11 +31,13 @@ function AuthGate() {
 export default function RootLayout() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <AuthProvider>
-        <GroupProvider>
-          <AuthGate />
-        </GroupProvider>
-      </AuthProvider>
+      <TestModeProvider>
+        <AuthProvider>
+          <GroupProvider>
+            <AuthGate />
+          </GroupProvider>
+        </AuthProvider>
+      </TestModeProvider>
     </View>
   );
 }
