@@ -5,7 +5,7 @@
     "projects/*"
   ],
   "scripts": {
-    "dev1": "rm -rf projects/server/shared && cp -r projects/shared projects/server/shared && yarn workspace @madness/server build && concurrently \"yarn workspace @madness/server tsc --watch --preserveWatchOutput\" \"yarn workspace @madness/server nodemon dist/dev.js\"",
+    "dev1": "rm -rf projects/server/shared && cp -r projects/shared projects/server/shared && concurrently \"yarn workspace @madness/server tsc --watch --noEmit --preserveWatchOutput\" \"yarn workspace @madness/server tsx watch src/dev.ts\"",
     "dev2": "yarn workspace @madness/app start"
   },
   "devDependencies": {
