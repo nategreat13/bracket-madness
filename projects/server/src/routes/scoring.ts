@@ -1,6 +1,7 @@
 import { Router, Request, Response } from "express";
 import { db, dbRef } from "../firebase";
-import { calculateBracketScore, calculateSurePickScore, calculateTotalScore } from "../services/scoring";
+import { calculateBracketScore, calculatePotentialBracketScore, calculateSurePickScore, calculateTotalScore } from "../services/scoring";
+import { effectivePicks } from "@madness/shared";
 import { computeProbabilities } from "../services/what-if";
 
 export const scoringRouter = Router({ mergeParams: true });
@@ -42,7 +43,7 @@ scoringRouter.post("/", async (req: Request<{ id: string }>, res: Response) => {
       const bracket = bracketSnap.val();
 
       const bracketScore = calculateBracketScore(
-        bracket.picks,
+        effectivePicks(bracket),
         tournament.games,
         tournament.teams,
         group.scoringMatrix
@@ -94,10 +95,6 @@ export async function leaderboardHandler(req: Request<{ id: string }>, res: Resp
     return;
   }
 
-  // Load existing scores (may not exist yet)
-  const scoresSnap = await dbRef(`scores/${groupId}`, testMode).get();
-  const scores = scoresSnap.exists() ? scoresSnap.val() : {};
-
   const totalGames = Object.keys(tournament.games).length;
 
   // Find championship game for champion pick resolution
@@ -116,14 +113,43 @@ export async function leaderboardHandler(req: Request<{ id: string }>, res: Resp
 
         const bracket = bracketSnap.exists() ? bracketSnap.val() : null;
         const user = userSnap.exists() ? userSnap.val() : null;
-        const scoreData = scores[bracketId] || {};
 
         const pickCount = bracket ? Object.keys(bracket.picks || {}).length : 0;
+
+        // Compute scores live from bracket + tournament data
+        let bracketScore = 0;
+        let surePickScore = 0;
+        const propScore = 0;
+        if (bracket) {
+          bracketScore = calculateBracketScore(
+            effectivePicks(bracket),
+            tournament.games,
+            tournament.teams,
+            group.scoringMatrix
+          );
+          surePickScore = calculateSurePickScore(
+            bracket.sureLosers || [],
+            tournament.games,
+            group.surePickConfig
+          );
+        }
+        const { totalScore } = calculateTotalScore(bracketScore, surePickScore, propScore);
+
+        let potentialScore = totalScore;
+        if (bracket && tournament.status !== "pre") {
+          const potentialBracketScore = calculatePotentialBracketScore(
+            effectivePicks(bracket),
+            tournament.games,
+            tournament.teams,
+            group.scoringMatrix
+          );
+          potentialScore = potentialBracketScore + surePickScore + propScore;
+        }
 
         // Resolve champion pick name only if tournament has started
         let championTeamName: string | null = null;
         if (tournament.status !== "pre" && bracket && champGame) {
-          const champPick = (bracket.picks || {})[champGame.id];
+          const champPick = effectivePicks(bracket)[champGame.id];
           if (champPick?.pickedTeamId) {
             const team = tournament.teams[champPick.pickedTeamId];
             championTeamName = team?.name ?? null;
@@ -135,13 +161,14 @@ export async function leaderboardHandler(req: Request<{ id: string }>, res: Resp
           displayName: user?.displayName || "Unknown",
           bracketId,
           bracketName: bracket?.name || "Bracket",
-          totalScore: scoreData.totalScore || 0,
-          bracketScore: scoreData.bracketScore || 0,
-          surePickScore: scoreData.surePickScore || 0,
-          propScore: scoreData.propScore || 0,
+          totalScore,
+          bracketScore,
+          surePickScore,
+          propScore,
           pickCount,
           totalGames,
           championTeamName,
+          potentialScore,
         };
       })
     )

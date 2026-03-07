@@ -51,6 +51,7 @@ export interface LeaderboardEntry {
   pickCount: number;
   totalGames: number;
   championTeamName: string | null;
+  potentialScore: number;
 }
 
 export interface LeaderboardResponse {

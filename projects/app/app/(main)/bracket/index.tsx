@@ -12,19 +12,27 @@ import { useRouter } from "expo-router";
 import { useFocusEffect } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 import { useGroup } from "../../../src/contexts/GroupContext";
+import { useTournament } from "../../../src/hooks/useTournament";
 import { apiGet, apiPut } from "../../../src/services/api";
 import { colors, fontSize, spacing, borderRadius } from "../../../src/theme";
 import type { GetUserBracketsResponse, UserBracket } from "@madness/shared";
+import {
+  effectivePicks,
+  calculateBracketScore,
+  calculatePotentialBracketScore,
+  calculateSurePickScore,
+} from "@madness/shared";
 
 export default function BracketListScreen() {
   const { groups } = useGroup();
+  const { tournament } = useTournament();
   const router = useRouter();
 
   const [brackets, setBrackets] = useState<UserBracket[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const groupNameMap: Record<string, string> = {};
-  for (const g of groups) groupNameMap[g.id] = g.name;
+  const groupMap: Record<string, typeof groups[0]> = {};
+  for (const g of groups) groupMap[g.id] = g;
 
   const fetchBrackets = useCallback(async () => {
     setLoading(true);
@@ -106,9 +114,19 @@ export default function BracketListScreen() {
         data={brackets}
         keyExtractor={(item) => item.id}
         renderItem={({ item }) => {
-          const subtitle = item.groupId
-            ? groupNameMap[item.groupId] || "Group"
-            : "Not in a group";
+          const group = item.groupId ? groupMap[item.groupId] : null;
+          const subtitle = group ? group.name : item.groupId ? "Group" : "Not in a group";
+          const showScores = tournament && tournament.status !== "pre" && group;
+          let totalScore = 0;
+          let potentialScore = 0;
+          if (showScores) {
+            const picks = effectivePicks(item);
+            const bracketScore = calculateBracketScore(picks, tournament.games, tournament.teams, group.scoringMatrix);
+            const surePickScore = calculateSurePickScore(item.sureLosers || [], tournament.games, group.surePickConfig);
+            totalScore = bracketScore + surePickScore;
+            const potBracketScore = calculatePotentialBracketScore(picks, tournament.games, tournament.teams, group.scoringMatrix);
+            potentialScore = potBracketScore + surePickScore;
+          }
           return (
             <TouchableOpacity
               style={styles.card}
@@ -124,6 +142,14 @@ export default function BracketListScreen() {
                   <Text style={styles.cardSubtitle} numberOfLines={1}>
                     {subtitle}
                   </Text>
+                  {showScores && (
+                    <Text style={styles.cardScore}>
+                      {totalScore} pts
+                      {potentialScore > totalScore && (
+                        <Text style={styles.cardPotential}> / {potentialScore} pot</Text>
+                      )}
+                    </Text>
+                  )}
                 </View>
                 <TouchableOpacity
                   style={styles.editButton}
@@ -218,6 +244,16 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     fontSize: fontSize.sm,
     marginTop: 2,
+  },
+  cardScore: {
+    color: colors.primary,
+    fontSize: fontSize.sm,
+    fontWeight: "600",
+    marginTop: 2,
+  },
+  cardPotential: {
+    color: colors.textMuted,
+    fontWeight: "400",
   },
   editButton: {
     padding: spacing.xs,

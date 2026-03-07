@@ -1,5 +1,6 @@
 export {
   calculateBracketScore,
+  calculatePotentialBracketScore,
   calculateSurePickScore,
   calculateTotalScore,
   calculateWhatIfBracketScore,

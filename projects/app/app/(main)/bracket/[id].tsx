@@ -36,6 +36,11 @@ import type {
   ScoringMatrix,
   GetUserBracketsResponse,
 } from "@madness/shared";
+import {
+  calculateBracketScore,
+  calculatePotentialBracketScore,
+  calculateSurePickScore,
+} from "@madness/shared";
 
 const ROUND_LABELS: Record<Round, string> = {
   R64: "R64",
@@ -78,7 +83,6 @@ export default function BracketEditorScreen() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [repickMode, setRepickMode] = useState(false);
-  const [repickChanges, setRepickChanges] = useState<Record<string, BracketPick>>({});
 
   const isLocked = tournament?.status !== "pre";
 
@@ -157,7 +161,7 @@ export default function BracketEditorScreen() {
       }
 
       setBracket(found);
-      setPicks(found.picks || {});
+      setPicks({ ...(found.picks || {}), ...(found.repicks || {}) });
       setSureLosers(found.sureLosers || []);
       navigation.setOptions({ title: found.name });
 
@@ -226,6 +230,21 @@ export default function BracketEditorScreen() {
     return merged;
   }, [tournament, isLocked, repickMode, predictedMatchups, actualMatchups]);
 
+  // All S16+ games where current pick differs from original bracket pick
+  const repickOverrides = useMemo(() => {
+    if (!repickMode || !bracket || !tournament) return {};
+    const overrides: Record<string, BracketPick> = {};
+    for (const game of Object.values(tournament.games)) {
+      if (game.round === "R64" || game.round === "R32") continue;
+      const currentPick = picks[game.id];
+      const originalPick = bracket.picks[game.id];
+      if (currentPick && currentPick.pickedTeamId !== originalPick?.pickedTeamId) {
+        overrides[game.id] = currentPick;
+      }
+    }
+    return overrides;
+  }, [repickMode, bracket, tournament, picks]);
+
   const roundGames = useMemo(
     () => (tournament ? gamesByRound(tournament.games) : null),
     [tournament]
@@ -279,10 +298,19 @@ export default function BracketEditorScreen() {
     return eliminated;
   }, [tournament]);
 
-  // Repick eligibility
+  const scores = useMemo(() => {
+    if (!isLocked || !tournament || !scoringMatrix || !surePickConfig) return null;
+    const bracketScore = calculateBracketScore(picks, tournament.games, tournament.teams, scoringMatrix);
+    const surePickScore = calculateSurePickScore(sureLosers, tournament.games, surePickConfig);
+    const totalScore = bracketScore + surePickScore;
+    const potBracketScore = calculatePotentialBracketScore(picks, tournament.games, tournament.teams, scoringMatrix);
+    const potentialScore = potBracketScore + surePickScore;
+    return { totalScore, potentialScore };
+  }, [isLocked, tournament, scoringMatrix, surePickConfig, picks, sureLosers]);
+
+  // Repick eligibility — allow editing existing repicks (limit enforced at submit)
   const repickEligible = useMemo(() => {
     if (!tournament || !bracket || !repickConfig?.enabled) return false;
-    if ((bracket.repicksUsed ?? 0) >= repickConfig.repickCount) return false;
 
     const games = Object.values(tournament.games);
     const r32Games = games.filter((g) => g.round === "R32");
@@ -302,11 +330,28 @@ export default function BracketEditorScreen() {
       const game = tournament?.games[gameId];
       if (!game || game.round === "R64" || game.round === "R32") return;
 
-      setRepickChanges((prev) => ({
-        ...prev,
-        [gameId]: { gameId, pickedTeamId: teamId },
-      }));
-      setPicks((prev) => ({ ...prev, [gameId]: { gameId, pickedTeamId: teamId } }));
+      // Only allow picking teams from the user's predicted matchup
+      const predicted = predictedMatchups[gameId];
+      if (teamId !== predicted?.topTeam?.id && teamId !== predicted?.bottomTeam?.id) return;
+
+      // Update picks and clear downstream picks that become invalid
+      setPicks((prev) => {
+        const next = { ...prev, [gameId]: { gameId, pickedTeamId: teamId } };
+        const oldPick = prev[gameId];
+        if (oldPick && oldPick.pickedTeamId !== teamId) {
+          const clearTeamId = oldPick.pickedTeamId;
+          const byRound = gamesByRound(tournament!.games);
+          const roundIdx = ROUND_ORDER.indexOf(game.round);
+          for (let i = roundIdx + 1; i < ROUND_ORDER.length; i++) {
+            for (const g of byRound[ROUND_ORDER[i]]) {
+              if (next[g.id]?.pickedTeamId === clearTeamId) {
+                delete next[g.id];
+              }
+            }
+          }
+        }
+        return next;
+      });
       return;
     }
 
@@ -365,14 +410,29 @@ export default function BracketEditorScreen() {
 
   const handleRepickSubmit = async () => {
     if (!bracketId || !bracket?.groupId) return;
+
+    const repickCount = Object.keys(repickOverrides).length;
+    if (repickCount === 0) {
+      Alert.alert("No Changes", "You haven't made any repick changes.");
+      return;
+    }
+
+    const allowed = repickConfig?.repickCount ?? 0;
+    if (repickCount > allowed) {
+      Alert.alert(
+        "Too Many Repicks",
+        `You can only make ${allowed} repick${allowed === 1 ? "" : "s"} but have ${repickCount} change${repickCount === 1 ? "" : "s"}.`
+      );
+      return;
+    }
+
     setSaving(true);
     try {
       await apiPost(
         `/groups/${bracket.groupId}/bracket/${bracketId}/repicks`,
-        { picks: repickChanges }
+        { repicks: repickOverrides }
       );
       setRepickMode(false);
-      setRepickChanges({});
       // Refresh bracket data
       await fetchData();
       Alert.alert("Saved", "Your repicks have been saved!");
@@ -461,7 +521,7 @@ export default function BracketEditorScreen() {
       if (team) points += scoringMatrix[team.seed]?.[game.round] ?? 0;
     }
     if (sureLosers.includes(game.winnerId)) {
-      points += surePickConfig?.sureLoserPenalty ?? 0;
+      points -= Math.abs(surePickConfig?.sureLoserPenalty ?? 0);
     }
     return points;
   };
@@ -541,6 +601,16 @@ export default function BracketEditorScreen() {
         </View>
       )}
 
+      {isLocked && scores && (
+        <View style={styles.scoreBar}>
+          <Text style={styles.scoreLabel}>Score: </Text>
+          <Text style={styles.scoreValue}>{scores.totalScore}</Text>
+          {scores.potentialScore > scores.totalScore && (
+            <Text style={styles.scorePotential}> / {scores.potentialScore} pot</Text>
+          )}
+        </View>
+      )}
+
       {isSureLosersTab ? (
         <FlatList
           data={sureLoserTeams}
@@ -614,6 +684,15 @@ export default function BracketEditorScreen() {
                 ? sureLosers.includes(mu.bottomTeam.id)
                 : false;
 
+            // In repick mode, disable teams not in user's predicted matchup
+            const isRepickGame = repickMode && game.round !== "R64" && game.round !== "R32";
+            const topDisabled = isRepickGame && mu?.topTeam
+              ? predicted?.topTeam?.id !== mu.topTeam.id
+              : false;
+            const bottomDisabled = isRepickGame && mu?.bottomTeam
+              ? predicted?.bottomTeam?.id !== mu.bottomTeam.id
+              : false;
+
             return (
               <View style={styles.gameCardWrapper}>
                 <GameCard
@@ -640,6 +719,9 @@ export default function BracketEditorScreen() {
                   predictedBottomTeam={predictedBottom}
                   topSureLoser={topSureLoser}
                   bottomSureLoser={bottomSureLoser}
+                  topDisabled={topDisabled}
+                  bottomDisabled={bottomDisabled}
+                  repicked={!!repickOverrides[game.id]}
                 />
               </View>
             );
@@ -662,10 +744,9 @@ export default function BracketEditorScreen() {
       {isLocked && repickEligible && !repickMode && (
         <View style={styles.footer}>
           <Button
-            title="Make Repicks"
+            title={(bracket?.repicksUsed ?? 0) > 0 ? "Edit Repicks" : "Make Repicks"}
             onPress={() => {
               setRepickMode(true);
-              setRepickChanges({});
               // Jump to S16 tab since that's the first editable round
               setActiveTab("S16");
             }}
@@ -681,7 +762,6 @@ export default function BracketEditorScreen() {
               title="Cancel"
               onPress={() => {
                 setRepickMode(false);
-                setRepickChanges({});
                 // Restore original picks
                 fetchData();
               }}
@@ -690,7 +770,7 @@ export default function BracketEditorScreen() {
             />
             <View style={{ width: spacing.sm }} />
             <Button
-              title={`Save Repicks (${Object.keys(repickChanges).length})`}
+              title={`Save Repicks (${Object.keys(repickOverrides).length}/${repickConfig?.repickCount ?? 0})`}
               onPress={handleRepickSubmit}
               loading={saving}
               style={{ flex: 1 }}
@@ -766,6 +846,27 @@ const styles = StyleSheet.create({
   },
   roundTabTextComplete: {
     color: colors.success,
+  },
+
+  // Score bar
+  scoreBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: spacing.md,
+    paddingBottom: spacing.sm,
+  },
+  scoreLabel: {
+    color: colors.textSecondary,
+    fontSize: fontSize.sm,
+  },
+  scoreValue: {
+    color: colors.primary,
+    fontSize: fontSize.sm,
+    fontWeight: "700",
+  },
+  scorePotential: {
+    color: colors.textMuted,
+    fontSize: fontSize.sm,
   },
 
   // Progress

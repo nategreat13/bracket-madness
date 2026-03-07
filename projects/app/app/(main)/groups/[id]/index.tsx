@@ -204,15 +204,20 @@ export default function GroupDetail() {
           entries={entries}
           tournamentStatus={tournament?.status ?? "pre"}
           onViewBracket={(entry) =>
-            router.push({
-              pathname: "/(main)/bracket/view",
-              params: {
-                bracketId: entry.bracketId,
-                userId: entry.userId,
-                groupId: id!,
-                bracketName: `${entry.displayName} — ${entry.bracketName}`,
-              },
-            })
+            entry.userId === profile?.id
+              ? router.push({
+                  pathname: "/(main)/bracket/[id]",
+                  params: { id: entry.bracketId },
+                })
+              : router.push({
+                  pathname: "/(main)/bracket/view",
+                  params: {
+                    bracketId: entry.bracketId,
+                    userId: entry.userId,
+                    groupId: id!,
+                    bracketName: `${entry.displayName} — ${entry.bracketName}`,
+                  },
+                })
           }
         />
       ) : activeTab === "brackets" ? (
@@ -220,6 +225,8 @@ export default function GroupDetail() {
           myBrackets={myBrackets}
           creating={creating}
           isLocked={tournament?.status !== "pre"}
+          entries={entries}
+          tournamentStarted={tournament?.status !== "pre"}
           onCreateBracket={handleCreateBracket}
           onRemoveBracket={handleRemoveBracket}
           onOpenBracket={(b) =>
@@ -280,7 +287,12 @@ function LeaderboardTab({
                 <Text style={styles.lbChampion}>Champ: {item.championTeamName}</Text>
               )}
             </View>
-            <Text style={styles.lbScore}>{item.totalScore}</Text>
+            <View style={{ alignItems: "flex-end" }}>
+              <Text style={styles.lbScore}>{item.totalScore}</Text>
+              {isTappable && item.potentialScore > item.totalScore && (
+                <Text style={styles.lbPotential}>{item.potentialScore} pot</Text>
+              )}
+            </View>
             {isTappable && (
               <Ionicons name="chevron-forward" size={16} color={colors.textMuted} style={{ marginLeft: 4 }} />
             )}
@@ -310,6 +322,8 @@ function BracketsTab({
   myBrackets,
   creating,
   isLocked,
+  entries,
+  tournamentStarted,
   onCreateBracket,
   onRemoveBracket,
   onOpenBracket,
@@ -317,15 +331,22 @@ function BracketsTab({
   myBrackets: UserBracket[];
   creating: boolean;
   isLocked: boolean;
+  entries: LeaderboardEntry[];
+  tournamentStarted: boolean;
   onCreateBracket: () => void;
   onRemoveBracket: (b: UserBracket) => void;
   onOpenBracket: (b: UserBracket) => void;
 }) {
+  const entryMap: Record<string, LeaderboardEntry> = {};
+  for (const e of entries) entryMap[e.bracketId] = e;
+
   return (
     <FlatList
       data={myBrackets}
       keyExtractor={(item) => item.id}
-      renderItem={({ item }) => (
+      renderItem={({ item }) => {
+        const entry = entryMap[item.id];
+        return (
         <TouchableOpacity
           style={styles.bracketRow}
           onPress={() => onOpenBracket(item)}
@@ -335,9 +356,18 @@ function BracketsTab({
             <Text style={styles.bracketName} numberOfLines={1}>
               {item.name}
             </Text>
-            <Text style={styles.bracketMeta}>
-              {Object.keys(item.picks || {}).length} picks
-            </Text>
+            {tournamentStarted && entry ? (
+              <Text style={styles.bracketMeta}>
+                {entry.totalScore} pts
+                {entry.potentialScore > entry.totalScore && (
+                  <Text style={{ color: colors.textMuted }}> / {entry.potentialScore} pot</Text>
+                )}
+              </Text>
+            ) : (
+              <Text style={styles.bracketMeta}>
+                {Object.keys(item.picks || {}).length} picks
+              </Text>
+            )}
           </View>
           {!isLocked && (
             <TouchableOpacity
@@ -354,7 +384,8 @@ function BracketsTab({
             color={colors.textMuted}
           />
         </TouchableOpacity>
-      )}
+        );
+      }}
       contentContainerStyle={styles.tabContent}
       ListEmptyComponent={
         <Text style={styles.emptyHint}>
@@ -549,6 +580,10 @@ const styles = StyleSheet.create({
     color: colors.primary,
     fontSize: fontSize.lg,
     fontWeight: "700",
+  },
+  lbPotential: {
+    color: colors.textMuted,
+    fontSize: fontSize.xs,
   },
 
   // Bracket rows

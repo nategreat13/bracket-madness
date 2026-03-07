@@ -63,6 +63,31 @@ export function calculateWhatIfBracketScore(
   return score;
 }
 
+export function calculatePotentialBracketScore(
+  picks: UserBracket['picks'],
+  games: Record<string, Game>,
+  teams: Record<string, Team>,
+  matrix: ScoringMatrix
+): number {
+  // Find eliminated teams so we don't count impossible wins
+  const eliminated = new Set<string>();
+  for (const game of Object.values(games)) {
+    if (game.winnerId) {
+      if (game.topTeamId && game.topTeamId !== game.winnerId) eliminated.add(game.topTeamId);
+      if (game.bottomTeamId && game.bottomTeamId !== game.winnerId) eliminated.add(game.bottomTeamId);
+    }
+  }
+
+  const whatIfWinners: Record<string, string> = {};
+  for (const [gameId, pick] of Object.entries(picks)) {
+    const game = games[gameId];
+    if (game && !game.winnerId && !eliminated.has(pick.pickedTeamId)) {
+      whatIfWinners[gameId] = pick.pickedTeamId;
+    }
+  }
+  return calculateWhatIfBracketScore(picks, games, teams, matrix, whatIfWinners);
+}
+
 export function calculateSurePickScore(
   sureLosers: string[],
   games: Record<string, Game>,
@@ -76,7 +101,7 @@ export function calculateSurePickScore(
     for (const game of Object.values(games)) {
       if (!game.winnerId) continue;
       if (game.winnerId === teamId) {
-        score -= config.sureLoserPenalty;
+        score -= Math.abs(config.sureLoserPenalty);
       }
     }
   }

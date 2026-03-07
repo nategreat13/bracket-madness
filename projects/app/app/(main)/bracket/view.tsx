@@ -19,7 +19,13 @@ import {
 } from "../../../src/utils/bracket-utils";
 import { useTournament } from "../../../src/hooks/useTournament";
 import { colors, fontSize, spacing, borderRadius } from "../../../src/theme";
-import type { Game, Team, Round, BracketPick, UserBracket } from "@madness/shared";
+import type { Game, Team, Round, BracketPick, UserBracket, ScoringMatrix, SurePickConfig, GetGroupResponse } from "@madness/shared";
+import {
+  effectivePicks,
+  calculateBracketScore,
+  calculatePotentialBracketScore,
+  calculateSurePickScore,
+} from "@madness/shared";
 
 const ROUND_LABELS: Record<Round, string> = {
   R64: "R64",
@@ -42,6 +48,8 @@ export default function BracketViewScreen() {
   const { tournament, loading: tournamentLoading } = useTournament();
 
   const [bracket, setBracket] = useState<UserBracket | null>(null);
+  const [scoringMatrix, setScoringMatrix] = useState<ScoringMatrix | null>(null);
+  const [surePickConfig, setSurePickConfig] = useState<SurePickConfig | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<Round>("R64");
@@ -62,10 +70,15 @@ export default function BracketViewScreen() {
       if (!bracketId || !userId || !groupId) return;
       setLoading(true);
       try {
-        const { bracket: b } = await apiGet<{ bracket: UserBracket }>(
-          `/groups/${groupId}/bracket/${bracketId}/view?userId=${encodeURIComponent(userId)}`
-        );
+        const [{ bracket: b }, { group }] = await Promise.all([
+          apiGet<{ bracket: UserBracket }>(
+            `/groups/${groupId}/bracket/${bracketId}/view?userId=${encodeURIComponent(userId)}`
+          ),
+          apiGet<GetGroupResponse>(`/groups/${groupId}`),
+        ]);
         setBracket(b);
+        setScoringMatrix(group.scoringMatrix);
+        setSurePickConfig(group.surePickConfig);
       } catch (e: any) {
         setError(e.message || "Failed to load bracket");
       } finally {
@@ -75,7 +88,7 @@ export default function BracketViewScreen() {
     fetchBracket();
   }, [bracketId, userId, groupId]);
 
-  const picks = bracket?.picks || {};
+  const picks = bracket ? effectivePicks(bracket) : {};
   const sureLosers = bracket?.sureLosers || [];
 
   const feederMap = useMemo(
@@ -156,6 +169,17 @@ export default function BracketViewScreen() {
     );
   }
 
+  const scores = useMemo(() => {
+    if (!tournament || tournament.status === "pre" || !scoringMatrix || !surePickConfig || !bracket) return null;
+    const p = effectivePicks(bracket);
+    const bracketScore = calculateBracketScore(p, tournament.games, tournament.teams, scoringMatrix);
+    const surePickScore = calculateSurePickScore(bracket.sureLosers || [], tournament.games, surePickConfig);
+    const totalScore = bracketScore + surePickScore;
+    const potBracketScore = calculatePotentialBracketScore(p, tournament.games, tournament.teams, scoringMatrix);
+    const potentialScore = potBracketScore + surePickScore;
+    return { totalScore, potentialScore };
+  }, [tournament, scoringMatrix, surePickConfig, bracket]);
+
   const currentGames = roundGames[activeTab] || [];
   const regions = [...new Set(currentGames.map((g) => g.region))];
 
@@ -176,6 +200,22 @@ export default function BracketViewScreen() {
     const pick = picks[game.id];
     if (!pick) return null;
     return pick.pickedTeamId === game.winnerId ? "correct" : "incorrect";
+  };
+
+  const getPointsEarned = (game: Game): number | null => {
+    if (game.status !== "post" || !game.winnerId) return null;
+    if (!scoringMatrix || !tournament) return null;
+
+    let points = 0;
+    const pick = picks[game.id];
+    if (pick?.pickedTeamId === game.winnerId) {
+      const team = tournament.teams[pick.pickedTeamId];
+      if (team) points += scoringMatrix[team.seed]?.[game.round] ?? 0;
+    }
+    if (sureLosers.includes(game.winnerId)) {
+      points -= Math.abs(surePickConfig?.sureLoserPenalty ?? 0);
+    }
+    return points;
   };
 
   return (
@@ -202,6 +242,16 @@ export default function BracketViewScreen() {
           );
         })}
       </View>
+
+      {scores && (
+        <View style={styles.scoreBar}>
+          <Text style={styles.scoreLabel}>Score: </Text>
+          <Text style={styles.scoreValue}>{scores.totalScore}</Text>
+          {scores.potentialScore > scores.totalScore && (
+            <Text style={styles.scorePotential}> / {scores.potentialScore} pot</Text>
+          )}
+        </View>
+      )}
 
       <FlatList
         data={gameListData}
@@ -243,6 +293,7 @@ export default function BracketViewScreen() {
                 onPick={() => {}}
                 mode="locked"
                 pickResult={getPickResult(game)}
+                pointsEarned={getPointsEarned(game)}
                 topScore={game.topScore}
                 bottomScore={game.bottomScore}
                 gameStatus={game.status}
@@ -302,6 +353,25 @@ const styles = StyleSheet.create({
   },
   roundTabTextActive: {
     color: colors.text,
+  },
+  scoreBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: spacing.md,
+    paddingBottom: spacing.sm,
+  },
+  scoreLabel: {
+    color: colors.textSecondary,
+    fontSize: fontSize.sm,
+  },
+  scoreValue: {
+    color: colors.primary,
+    fontSize: fontSize.sm,
+    fontWeight: "700",
+  },
+  scorePotential: {
+    color: colors.textMuted,
+    fontSize: fontSize.sm,
   },
   listContent: {
     paddingHorizontal: spacing.md,
