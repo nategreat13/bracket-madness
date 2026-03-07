@@ -513,7 +513,7 @@ function ProbabilitiesTab({
       return;
     }
     setLoading(true);
-    apiGet<WhatIfProbabilityResponse>(`/groups/${groupId}/probabilities`)
+    apiPost<WhatIfProbabilityResponse>(`/groups/${groupId}/probabilities`, {})
       .then(setData)
       .catch((e) => setError(e.message || "Failed to load probabilities"))
       .finally(() => setLoading(false));

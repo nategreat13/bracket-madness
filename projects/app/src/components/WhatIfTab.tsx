@@ -1,10 +1,11 @@
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
+  ActivityIndicator,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import type {
@@ -19,9 +20,12 @@ import { ROUND_ORDER } from "../utils/bracket-utils";
 import { useWhatIfSimulator, type BracketEntry } from "../hooks/useWhatIfSimulator";
 import { Button } from "./Button";
 import { SectionCard } from "./SectionCard";
-import { ProbabilityResults } from "./ProbabilityResults";
-import { apiGet } from "../services/api";
+import { apiPost } from "../services/api";
 import type { Round } from "@madness/shared";
+
+function pct(value: number): string {
+  return `${(value * 100).toFixed(0)}%`;
+}
 
 const ROUND_LABELS: Record<Round, string> = {
   R64: "R64",
@@ -78,24 +82,32 @@ export function WhatIfTab({
   const roundsWithGames = ROUND_ORDER.filter(r => remainingByRound[r]?.length > 0);
   const [selectedRound, setSelectedRound] = useState<Round>(roundsWithGames[0] || "R64");
   const [probData, setProbData] = useState<WhatIfProbabilityResponse | null>(null);
-  const [probLoading, setProbLoading] = useState(false);
+  const [probLoading, setProbLoading] = useState(true);
   const [showLeaderboard, setShowLeaderboard] = useState(true);
 
   const roundGames = remainingByRound[selectedRound] || [];
 
-  const handleCalculateProbabilities = async () => {
+  // Auto-fetch probabilities whenever what-if picks change
+  const fetchProbabilities = useCallback(() => {
     setProbLoading(true);
-    try {
-      const data = await apiGet<WhatIfProbabilityResponse>(
-        `/groups/${group.id}/probabilities`
-      );
-      setProbData(data);
-    } catch {
-      // ignore
-    } finally {
-      setProbLoading(false);
+    apiPost<WhatIfProbabilityResponse>(
+      `/groups/${group.id}/probabilities`,
+      { whatIfPicks }
+    )
+      .then(setProbData)
+      .catch(() => {})
+      .finally(() => setProbLoading(false));
+  }, [group.id, whatIfPicks]);
+
+  useEffect(() => { fetchProbabilities(); }, [fetchProbabilities]);
+
+  // Build probability lookup by bracketId
+  const probMap: Record<string, { probFirst: number; probSecond: number; probThird: number }> = {};
+  if (probData) {
+    for (const p of probData.probabilities) {
+      probMap[p.bracketId] = p;
     }
-  };
+  }
 
   if (roundsWithGames.length === 0) {
     return (
@@ -122,47 +134,52 @@ export function WhatIfTab({
       </TouchableOpacity>
 
       {showLeaderboard && (
-        <>
-          <SectionCard title="Leaderboard">
-            {simulatedLeaderboard.map(entry => {
-              const isOwn = entry.userId === userId;
-              return (
-                <View
-                  key={entry.bracketId}
-                  style={[styles.lbRow, isOwn && styles.lbRowOwn]}
-                >
-                  <Text style={styles.lbRank}>{entry.rank}</Text>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.lbName}>{entry.displayName}</Text>
+        <SectionCard title="Leaderboard">
+          <View style={styles.probHeader}>
+            <View style={{ flex: 1 }} />
+            <Text style={styles.probColHeader}>1st</Text>
+            <Text style={styles.probColHeader}>2nd</Text>
+            <Text style={styles.probColHeader}>3rd</Text>
+          </View>
+          {simulatedLeaderboard.map(entry => {
+            const isOwn = entry.userId === userId;
+            const prob = probMap[entry.bracketId];
+            return (
+              <View
+                key={entry.bracketId}
+                style={[styles.lbRow, isOwn && styles.lbRowOwn]}
+              >
+                <Text style={styles.lbRank}>{entry.rank}</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.lbName}>{entry.displayName}</Text>
+                  <View style={styles.lbSubRow}>
                     <Text style={styles.lbBracketName}>{entry.bracketName}</Text>
-                  </View>
-                  <View style={styles.lbScoreCol}>
-                    <Text style={styles.lbScore}>{entry.simulatedScore}</Text>
+                    <Text style={styles.lbScore}> {entry.simulatedScore}</Text>
                     {entry.delta !== 0 && (
                       <Text style={[styles.lbDelta, entry.delta > 0 ? styles.deltaUp : styles.deltaDown]}>
-                        {entry.delta > 0 ? "+" : ""}{entry.delta}
+                        {entry.delta > 0 ? " +" : " "}{entry.delta}
                       </Text>
                     )}
                   </View>
                 </View>
-              );
-            })}
-            {simulatedLeaderboard.length === 0 && (
-              <Text style={styles.emptyText}>No brackets to show</Text>
-            )}
-          </SectionCard>
-
-          {/* Probability calculator */}
-          <Button
-            title="Calculate Win Probabilities"
-            onPress={handleCalculateProbabilities}
-            loading={probLoading}
-            variant="secondary"
-            style={{ marginBottom: spacing.md }}
-          />
-
-          {probData && <ProbabilityResults data={probData} />}
-        </>
+                {prob ? (
+                  <>
+                    <Text style={[styles.probCol, prob.probFirst > 0 && styles.probHighlight]}>
+                      {pct(prob.probFirst)}
+                    </Text>
+                    <Text style={styles.probCol}>{pct(prob.probSecond)}</Text>
+                    <Text style={styles.probCol}>{pct(prob.probThird)}</Text>
+                  </>
+                ) : probLoading ? (
+                  <ActivityIndicator size="small" color={colors.textMuted} style={{ width: 132 }} />
+                ) : null}
+              </View>
+            );
+          })}
+          {simulatedLeaderboard.length === 0 && (
+            <Text style={styles.emptyText}>No brackets to show</Text>
+          )}
+        </SectionCard>
       )}
 
       {/* Round tabs */}
@@ -256,6 +273,10 @@ const styles = StyleSheet.create({
     fontSize: fontSize.sm,
     fontStyle: "italic",
     textAlign: "center",
+  },
+  probLoading: {
+    padding: spacing.lg,
+    alignItems: "center",
   },
   sectionHeader: {
     flexDirection: "row",
@@ -352,16 +373,41 @@ const styles = StyleSheet.create({
     color: colors.text,
     fontSize: fontSize.sm,
   },
+  lbSubRow: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
   lbBracketName: {
     color: colors.textMuted,
     fontSize: fontSize.xs,
   },
-  lbScoreCol: {
-    alignItems: "flex-end",
-  },
   lbScore: {
     color: colors.primary,
-    fontSize: fontSize.md,
+    fontSize: fontSize.xs,
+    fontWeight: "700",
+  },
+  probHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingBottom: spacing.xs,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  probColHeader: {
+    color: colors.textMuted,
+    fontSize: fontSize.xs,
+    fontWeight: "600",
+    width: 44,
+    textAlign: "right",
+  },
+  probCol: {
+    color: colors.textSecondary,
+    fontSize: fontSize.sm,
+    width: 44,
+    textAlign: "right",
+  },
+  probHighlight: {
+    color: colors.accent,
     fontWeight: "700",
   },
   lbDelta: {

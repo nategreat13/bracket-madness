@@ -288,5 +288,5 @@ groupsRouter.use("/:id/bracket", bracketsRouter);
 groupsRouter.use("/:id/score", scoringRouter);
 groupsRouter.use("/:id/props", propsRouter);
 groupsRouter.get("/:id/leaderboard", leaderboardHandler);
-groupsRouter.get("/:id/probabilities", probabilitiesHandler);
+groupsRouter.post("/:id/probabilities", probabilitiesHandler);
 groupsRouter.get("/:id/brackets", allBracketsHandler);

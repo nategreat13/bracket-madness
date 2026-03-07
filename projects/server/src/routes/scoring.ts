@@ -239,9 +239,21 @@ export async function probabilitiesHandler(req: Request<{ id: string }>, res: Re
     })
   );
 
+  // Apply what-if picks to games before computing probabilities
+  const whatIfPicks: Record<string, string> = req.body?.whatIfPicks || {};
+  let games = tournament.games;
+  if (Object.keys(whatIfPicks).length > 0) {
+    games = { ...games };
+    for (const [gameId, winnerId] of Object.entries(whatIfPicks)) {
+      if (games[gameId]) {
+        games[gameId] = { ...games[gameId], winnerId };
+      }
+    }
+  }
+
   const result = computeProbabilities(
     bracketInputs,
-    tournament.games,
+    games,
     tournament.teams,
     group.scoringMatrix
   );
