@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "Madness",
-    "slug": "madness",
+    "name": "Bracket - Madness",
+    "slug": "bracket-madness",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -13,13 +13,13 @@
     },
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.madness.app"
+      "bundleIdentifier": "com.bracketmadness.app"
     },
     "android": {
       "adaptiveIcon": {
         "backgroundColor": "#1a1a2e"
       },
-      "package": "com.madness.app"
+      "package": "com.bracketmadness.app"
     },
     "plugins": [
       "expo-router",
