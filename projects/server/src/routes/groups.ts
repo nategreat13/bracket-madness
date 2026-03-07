@@ -335,6 +335,64 @@ groupsRouter.post("/:id/leave", async (req, res) => {
   res.json({ ok: true });
 });
 
+// DELETE /groups/:id — delete group (leader only)
+groupsRouter.delete("/:id", async (req, res) => {
+  const { uid, testMode } = req as AuthenticatedRequest;
+  const userId = `user_${uid}`;
+  const groupId = req.params.id;
+
+  const groupSnap = await dbRef(`groups/${groupId}`, testMode).get();
+  if (!groupSnap.exists()) {
+    res.status(404).json({ error: "Group not found" });
+    return;
+  }
+
+  const group = groupSnap.val();
+  if (group.leaderId !== userId) {
+    res.status(403).json({ error: "Only the group leader can delete the group" });
+    return;
+  }
+
+  // Clean up all members' brackets
+  const membersSnap = await dbRef(`groupMembers/${groupId}`, testMode).get();
+  const memberIds = membersSnap.exists() ? Object.keys(membersSnap.val()) : [];
+
+  const cleanups: Promise<void>[] = [];
+
+  for (const memberId of memberIds) {
+    const userBracketsSnap = await dbRef(`groupBrackets/${groupId}/${memberId}`, testMode).get();
+    if (userBracketsSnap.exists()) {
+      for (const bracketId of Object.keys(userBracketsSnap.val())) {
+        cleanups.push(
+          dbRef(`brackets/${memberId}/${bracketId}`, testMode).update({
+            groupId: null,
+            sureLosers: [],
+            repicksUsed: 0,
+            repicks: {},
+          }),
+          dbRef(`surePicks/${groupId}/${memberId}/${bracketId}`, testMode).remove(),
+          dbRef(`repicks/${groupId}/${memberId}/${bracketId}`, testMode).remove(),
+        );
+      }
+    }
+    cleanups.push(dbRef(`userGroups/${memberId}/${groupId}`, testMode).remove());
+  }
+
+  await Promise.all(cleanups);
+
+  // Remove group-level subtrees
+  await Promise.all([
+    dbRef(`groupMembers/${groupId}`, testMode).remove(),
+    dbRef(`groupBrackets/${groupId}`, testMode).remove(),
+    dbRef(`scores/${groupId}`, testMode).remove(),
+    dbRef(`propBets/${groupId}`, testMode).remove(),
+    dbRef(`propPicks/${groupId}`, testMode).remove(),
+    dbRef(`groups/${groupId}`, testMode).remove(),
+  ]);
+
+  res.json({ ok: true });
+});
+
 // Mount sub-routes for group-specific resources
 groupsRouter.use("/:id/bracket", bracketsRouter);
 groupsRouter.use("/:id/score", scoringRouter);

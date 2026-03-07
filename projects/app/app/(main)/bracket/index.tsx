@@ -6,7 +6,7 @@ import {
   FlatList,
   TouchableOpacity,
   Alert,
-  Platform,
+  RefreshControl,
 } from "react-native";
 import { useRouter } from "expo-router";
 import { useFocusEffect } from "@react-navigation/native";
@@ -14,6 +14,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useGroup } from "../../../src/contexts/GroupContext";
 import { useTournament } from "../../../src/hooks/useTournament";
 import { apiGet, apiPut, apiDelete } from "../../../src/services/api";
+import { TextInputModal } from "../../../src/components/TextInputModal";
 import { colors, fontSize, spacing, borderRadius } from "../../../src/theme";
 import type { GetUserBracketsResponse, UserBracket } from "@madness/shared";
 import {
@@ -30,6 +31,8 @@ export default function BracketListScreen() {
 
   const [brackets, setBrackets] = useState<UserBracket[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [renameTarget, setRenameTarget] = useState<UserBracket | null>(null);
 
   const groupMap: Record<string, typeof groups[0]> = {};
   for (const g of groups) groupMap[g.id] = g;
@@ -53,32 +56,14 @@ export default function BracketListScreen() {
   );
 
   const handleRename = (bracket: UserBracket) => {
-    if (Platform.OS === "ios") {
-      Alert.prompt(
-        "Rename Bracket",
-        "Enter a new name:",
-        [
-          { text: "Cancel", style: "cancel" },
-          {
-            text: "Save",
-            onPress: (newName?: string) => {
-              if (newName && newName.trim()) {
-                doRename(bracket, newName.trim());
-              }
-            },
-          },
-        ],
-        "plain-text",
-        bracket.name
-      );
-    } else {
-      Alert.alert(
-        "Rename Bracket",
-        `Current name: "${bracket.name}"\n\nTo rename, edit the bracket and use the save function.`,
-        [{ text: "OK" }]
-      );
-    }
+    setRenameTarget(bracket);
   };
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await fetchBrackets();
+    setRefreshing(false);
+  }, [fetchBrackets]);
 
   const doRename = async (bracket: UserBracket, newName: string) => {
     try {
@@ -135,6 +120,7 @@ export default function BracketListScreen() {
       <FlatList
         data={brackets}
         keyExtractor={(item) => item.id}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
         renderItem={({ item }) => {
           const group = item.groupId ? groupMap[item.groupId] : null;
           const subtitle = group ? group.name : item.groupId ? "Group" : "Not in a group";
@@ -215,6 +201,17 @@ export default function BracketListScreen() {
             </Text>
           </View>
         }
+      />
+      <TextInputModal
+        visible={!!renameTarget}
+        title="Rename Bracket"
+        placeholder="Bracket name"
+        defaultValue={renameTarget?.name || ""}
+        onCancel={() => setRenameTarget(null)}
+        onSubmit={(name) => {
+          if (renameTarget) doRename(renameTarget, name);
+          setRenameTarget(null);
+        }}
       />
     </View>
   );

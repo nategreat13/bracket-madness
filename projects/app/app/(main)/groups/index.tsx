@@ -1,5 +1,5 @@
-import React, { useEffect } from "react";
-import { View, Text, FlatList, TouchableOpacity, StyleSheet } from "react-native";
+import React, { useEffect, useState, useCallback } from "react";
+import { View, Text, FlatList, TouchableOpacity, StyleSheet, RefreshControl } from "react-native";
 import { useRouter } from "expo-router";
 import { useGroup } from "../../../src/contexts/GroupContext";
 import { Button } from "../../../src/components/Button";
@@ -9,10 +9,17 @@ import type { Group } from "@madness/shared";
 export default function GroupsList() {
   const { groups, isLoading, refreshGroups } = useGroup();
   const router = useRouter();
+  const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
     refreshGroups();
   }, []);
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await refreshGroups();
+    setRefreshing(false);
+  }, [refreshGroups]);
 
   const renderGroup = ({ item }: { item: Group }) => (
     <TouchableOpacity
@@ -31,6 +38,7 @@ export default function GroupsList() {
         keyExtractor={(item) => item.id}
         renderItem={renderGroup}
         contentContainerStyle={styles.list}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
         ListEmptyComponent={
           !isLoading ? (
             <Text style={styles.empty}>No groups yet. Create or join one!</Text>

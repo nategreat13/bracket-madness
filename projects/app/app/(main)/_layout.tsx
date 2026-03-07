@@ -34,7 +34,7 @@ export default function MainLayout() {
       <Tabs.Screen
         name="bracket"
         options={{
-          title: "Bracket",
+          title: "Brackets",
           headerShown: false,
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="git-branch-outline" size={size} color={color} />

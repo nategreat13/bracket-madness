@@ -9,11 +9,12 @@ import {
   Alert,
   Platform,
   ActivityIndicator,
+  RefreshControl,
 } from "react-native";
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import { useFocusEffect } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
-import { apiGet, apiPost } from "../../../../src/services/api";
+import { apiGet, apiPost, apiDelete } from "../../../../src/services/api";
 import { useAuth } from "../../../../src/contexts/AuthContext";
 import { useGroup } from "../../../../src/contexts/GroupContext";
 import { Button } from "../../../../src/components/Button";
@@ -49,6 +50,7 @@ export default function GroupDetail() {
   const [myBrackets, setMyBrackets] = useState<UserBracket[]>([]);
   const [allBrackets, setAllBrackets] = useState<UserBracket[]>([]);
   const [creating, setCreating] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const { tournament } = useTournament();
 
   const isLeader = profile?.id === group?.leaderId;
@@ -81,6 +83,36 @@ export default function GroupDetail() {
       fetchData();
     }, [fetchData])
   );
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await fetchData();
+    setRefreshing(false);
+  }, [fetchData]);
+
+  const handleDeleteGroup = () => {
+    if (!group) return;
+    Alert.alert(
+      "Delete Group",
+      `Are you sure you want to delete "${group.name}"? This will remove all members, brackets, and scores. This cannot be undone.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await apiDelete(`/groups/${id}`);
+              await refreshGroups();
+              router.back();
+            } catch (e: any) {
+              Alert.alert("Error", e.message || "Failed to delete group");
+            }
+          },
+        },
+      ]
+    );
+  };
 
   const handleCreateBracket = () => {
     if (!group) return;
@@ -233,6 +265,8 @@ export default function GroupDetail() {
         <LeaderboardTab
           entries={entries}
           tournamentStatus={tournament?.status ?? "pre"}
+          refreshing={refreshing}
+          onRefresh={onRefresh}
           onViewBracket={(entry) =>
             entry.userId === profile?.id
               ? router.push({
@@ -257,6 +291,8 @@ export default function GroupDetail() {
           isLocked={tournament?.status !== "pre"}
           entries={entries}
           tournamentStarted={tournament?.status !== "pre"}
+          refreshing={refreshing}
+          onRefresh={onRefresh}
           onCreateBracket={handleCreateBracket}
           onRemoveBracket={handleRemoveBracket}
           onOpenBracket={(b) =>
@@ -277,7 +313,7 @@ export default function GroupDetail() {
           userId={profile?.id || ""}
         />
       ) : (
-        <SettingsTab group={group} isLeader={isLeader} onLeaveGroup={handleLeaveGroup} />
+        <SettingsTab group={group} isLeader={isLeader} onLeaveGroup={handleLeaveGroup} onDeleteGroup={handleDeleteGroup} />
       )}
     </View>
   );
@@ -288,10 +324,14 @@ export default function GroupDetail() {
 function LeaderboardTab({
   entries,
   tournamentStatus,
+  refreshing,
+  onRefresh,
   onViewBracket,
 }: {
   entries: LeaderboardEntry[];
   tournamentStatus: "pre" | "active" | "complete";
+  refreshing: boolean;
+  onRefresh: () => void;
   onViewBracket: (entry: LeaderboardEntry) => void;
 }) {
   const isTappable = tournamentStatus !== "pre";
@@ -300,6 +340,7 @@ function LeaderboardTab({
     <FlatList
       data={entries}
       keyExtractor={(item) => item.bracketId}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
       renderItem={({ item, index }) => {
         const isComplete = item.pickCount === item.totalGames && item.totalGames > 0;
         const row = (
@@ -356,6 +397,8 @@ function BracketsTab({
   isLocked,
   entries,
   tournamentStarted,
+  refreshing,
+  onRefresh,
   onCreateBracket,
   onRemoveBracket,
   onOpenBracket,
@@ -365,6 +408,8 @@ function BracketsTab({
   isLocked: boolean;
   entries: LeaderboardEntry[];
   tournamentStarted: boolean;
+  refreshing: boolean;
+  onRefresh: () => void;
   onCreateBracket: () => void;
   onRemoveBracket: (b: UserBracket) => void;
   onOpenBracket: (b: UserBracket) => void;
@@ -376,6 +421,7 @@ function BracketsTab({
     <FlatList
       data={myBrackets}
       keyExtractor={(item) => item.id}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
       renderItem={({ item }) => {
         const entry = entryMap[item.id];
         return (
@@ -446,10 +492,12 @@ function SettingsTab({
   group,
   isLeader,
   onLeaveGroup,
+  onDeleteGroup,
 }: {
   group: Group;
   isLeader: boolean;
   onLeaveGroup: () => void;
+  onDeleteGroup: () => void;
 }) {
   const router = useRouter();
   const sp = group.surePickConfig;
@@ -509,6 +557,16 @@ function SettingsTab({
           title="Edit Settings"
           onPress={() => router.push(`/(main)/groups/${group.id}/settings`)}
           variant="secondary"
+        />
+      )}
+
+      {isLeader && (
+        <Button
+          title="Delete Group"
+          onPress={onDeleteGroup}
+          variant="outline"
+          style={{ marginTop: spacing.md }}
+          textStyle={{ color: colors.error }}
         />
       )}
 

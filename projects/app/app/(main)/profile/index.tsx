@@ -1,5 +1,5 @@
-import React from "react";
-import { View, Text, StyleSheet, TouchableOpacity, Alert, Platform } from "react-native";
+import React, { useState } from "react";
+import { View, Text, StyleSheet, TouchableOpacity, Alert } from "react-native";
 import { signOut } from "firebase/auth";
 import { Ionicons } from "@expo/vector-icons";
 import { firebaseAuth } from "../../../src/firebase";
@@ -7,47 +7,30 @@ import { apiPut } from "../../../src/services/api";
 import { useAuth } from "../../../src/contexts/AuthContext";
 import { useTestMode } from "../../../src/contexts/TestModeContext";
 import { Button } from "../../../src/components/Button";
+import { TextInputModal } from "../../../src/components/TextInputModal";
 import { ToggleRow } from "../../../src/components/ToggleRow";
 import { colors, fontSize, spacing, borderRadius } from "../../../src/theme";
 
 export default function ProfileScreen() {
   const { profile, firebaseUser, refreshProfile } = useAuth();
   const { testMode, setTestMode } = useTestMode();
+  const [editingName, setEditingName] = useState(false);
 
   const handleSignOut = async () => {
     await signOut(firebaseAuth);
   };
 
   const handleEditName = () => {
-    if (Platform.OS === "ios") {
-      Alert.prompt(
-        "Edit Display Name",
-        "Enter a new display name:",
-        [
-          { text: "Cancel", style: "cancel" },
-          {
-            text: "Save",
-            onPress: async (newName?: string) => {
-              if (newName && newName.trim()) {
-                try {
-                  await apiPut("/auth/profile", { displayName: newName.trim() });
-                  await refreshProfile();
-                } catch (e: any) {
-                  Alert.alert("Error", e.message || "Failed to update name");
-                }
-              }
-            },
-          },
-        ],
-        "plain-text",
-        profile?.displayName || ""
-      );
-    } else {
-      Alert.alert(
-        "Edit Display Name",
-        `Current name: "${profile?.displayName || "User"}"`,
-        [{ text: "OK" }]
-      );
+    setEditingName(true);
+  };
+
+  const handleSaveName = async (newName: string) => {
+    setEditingName(false);
+    try {
+      await apiPut("/auth/profile", { displayName: newName });
+      await refreshProfile();
+    } catch (e: any) {
+      Alert.alert("Error", e.message || "Failed to update name");
     }
   };
 
@@ -82,6 +65,15 @@ export default function ProfileScreen() {
         onPress={handleSignOut}
         variant="outline"
         style={{ marginTop: spacing.xl }}
+      />
+
+      <TextInputModal
+        visible={editingName}
+        title="Edit Display Name"
+        placeholder="Display name"
+        defaultValue={profile?.displayName || ""}
+        onCancel={() => setEditingName(false)}
+        onSubmit={handleSaveName}
       />
     </View>
   );
