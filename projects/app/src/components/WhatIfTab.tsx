@@ -212,7 +212,7 @@ export function WhatIfTab({
               <TouchableOpacity
                 style={[
                   styles.teamRow,
-                  picked === topTeam?.id && styles.teamSelected,
+                  picked && picked === topTeam?.id && styles.teamSelected,
                 ]}
                 onPress={() => topTeam && setWhatIfWinner(game.id, topTeam.id)}
                 disabled={!topTeam}
@@ -221,13 +221,13 @@ export function WhatIfTab({
                 <Text style={[styles.teamName, !topTeam && styles.tbd]}>
                   {topTeam?.name ?? "TBD"}
                 </Text>
-                {picked === topTeam?.id && <Text style={styles.checkmark}>W</Text>}
+                {picked && picked === topTeam?.id && <Text style={styles.checkmark}>W</Text>}
               </TouchableOpacity>
 
               <TouchableOpacity
                 style={[
                   styles.teamRow,
-                  picked === bottomTeam?.id && styles.teamSelected,
+                  picked && picked === bottomTeam?.id && styles.teamSelected,
                 ]}
                 onPress={() => bottomTeam && setWhatIfWinner(game.id, bottomTeam.id)}
                 disabled={!bottomTeam}
@@ -236,7 +236,7 @@ export function WhatIfTab({
                 <Text style={[styles.teamName, !bottomTeam && styles.tbd]}>
                   {bottomTeam?.name ?? "TBD"}
                 </Text>
-                {picked === bottomTeam?.id && <Text style={styles.checkmark}>W</Text>}
+                {picked && picked === bottomTeam?.id && <Text style={styles.checkmark}>W</Text>}
               </TouchableOpacity>
             </View>
           );
