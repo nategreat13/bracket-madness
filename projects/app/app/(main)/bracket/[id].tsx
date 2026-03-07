@@ -20,6 +20,7 @@ import {
   resolveMatchups,
   resolveActualMatchups,
   roundProgress,
+  getCurrentRound,
 } from "../../../src/utils/bracket-utils";
 import { useTournament } from "../../../src/hooks/useTournament";
 import { useTestMode } from "../../../src/contexts/TestModeContext";
@@ -85,6 +86,13 @@ export default function BracketEditorScreen() {
   const [repickMode, setRepickMode] = useState(false);
 
   const isLocked = tournament?.status !== "pre";
+
+  // Default to current round when tournament data loads
+  useEffect(() => {
+    if (tournament && isLocked) {
+      setActiveTab(getCurrentRound(tournament.games));
+    }
+  }, [tournament?.id]);
 
   const handleAutofill = () => {
     if (!tournament) return;

@@ -161,6 +161,21 @@ export function resolveActualMatchups(
 }
 
 /**
+ * Find the current round — the earliest round that still has undecided games.
+ * Falls back to "R64" if all games are decided or tournament hasn't started.
+ */
+export function getCurrentRound(games: Record<string, Game>): Round {
+  const byRound = gamesByRound(games);
+  for (const round of ROUND_ORDER) {
+    const roundGames = byRound[round];
+    if (roundGames.length > 0 && roundGames.some(g => !g.winnerId)) {
+      return round;
+    }
+  }
+  return "CHAMPIONSHIP";
+}
+
+/**
  * Count how many picks are complete for a given round.
  */
 export function roundProgress(

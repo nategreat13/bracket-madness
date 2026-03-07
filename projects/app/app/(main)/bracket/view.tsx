@@ -16,6 +16,7 @@ import {
   buildFeederMap,
   resolveMatchups,
   resolveActualMatchups,
+  getCurrentRound,
 } from "../../../src/utils/bracket-utils";
 import { useTournament } from "../../../src/hooks/useTournament";
 import { colors, fontSize, spacing, borderRadius } from "../../../src/theme";
@@ -53,6 +54,13 @@ export default function BracketViewScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<Round>("R64");
+
+  // Default to current round when tournament data loads
+  useEffect(() => {
+    if (tournament) {
+      setActiveTab(getCurrentRound(tournament.games));
+    }
+  }, [tournament?.id]);
 
   useEffect(() => {
     navigation.setOptions({
