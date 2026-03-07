@@ -21,6 +21,9 @@ interface GameCardProps {
   predictedBottomTeam?: Team;
   topSureLoser?: boolean;
   bottomSureLoser?: boolean;
+  topDisabled?: boolean;
+  bottomDisabled?: boolean;
+  repicked?: boolean;
 }
 
 function LiveDot() {
@@ -37,6 +40,7 @@ function TeamRow({
   isWinner,
   isEliminated,
   sureLoser,
+  disabled,
 }: {
   team: Team | null;
   isPicked: boolean;
@@ -47,6 +51,7 @@ function TeamRow({
   isWinner?: boolean;
   isEliminated?: boolean;
   sureLoser?: boolean;
+  disabled?: boolean;
 }) {
   if (!team) {
     return (
@@ -70,9 +75,9 @@ function TeamRow({
       <Text
         style={[
           styles.teamName,
-          isPicked && styles.teamNamePicked,
+          isPicked && !disabled && styles.teamNamePicked,
           mode === "locked" && isWinner && styles.teamNameWinner,
-          mode === "locked" && isEliminated && !isPicked && styles.teamNameEliminated,
+          (disabled || (mode === "locked" && isEliminated && !isPicked)) && styles.teamNameEliminated,
         ]}
         numberOfLines={1}
       >
@@ -96,13 +101,13 @@ function TeamRow({
     </>
   );
 
-  if (mode === "locked") {
+  if (mode === "locked" || disabled) {
     return (
       <View
         style={[
           styles.teamRow,
           position === "top" ? styles.teamTop : styles.teamBottom,
-          isPicked && styles.teamPicked,
+          isPicked && !disabled && styles.teamPicked,
         ]}
       >
         {content}
@@ -143,6 +148,9 @@ export function GameCard({
   predictedBottomTeam,
   topSureLoser,
   bottomSureLoser,
+  topDisabled = false,
+  bottomDisabled = false,
+  repicked = false,
 }: GameCardProps) {
   const isLive = gameStatus === "in";
   const isFinal = gameStatus === "post";
@@ -164,6 +172,7 @@ export function GameCard({
         mode === "locked" &&
           pickResult === "incorrect" &&
           styles.cardIncorrect,
+        repicked && styles.cardRepicked,
       ]}
     >
       <TeamRow
@@ -176,6 +185,7 @@ export function GameCard({
         isWinner={winnerId === topTeam?.id}
         isEliminated={topEliminated}
         sureLoser={topSureLoser}
+        disabled={topDisabled}
       />
       {predictedTopTeam && (
         <View style={styles.predictionRow}>
@@ -195,6 +205,7 @@ export function GameCard({
         isWinner={winnerId === bottomTeam?.id}
         isEliminated={bottomEliminated}
         sureLoser={bottomSureLoser}
+        disabled={bottomDisabled}
       />
       {predictedBottomTeam && (
         <View style={styles.predictionRow}>
@@ -241,6 +252,10 @@ const styles = StyleSheet.create({
   cardIncorrect: {
     borderLeftWidth: 3,
     borderLeftColor: colors.error,
+  },
+  cardRepicked: {
+    borderLeftWidth: 3,
+    borderLeftColor: colors.accent,
   },
   teamRow: {
     flexDirection: "row",

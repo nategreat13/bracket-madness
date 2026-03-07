@@ -2,6 +2,15 @@ import { Router, Request, Response } from "express";
 import { authenticate, AuthenticatedRequest } from "../middleware/authenticate";
 import { db, dbRef } from "../firebase";
 
+async function isTournamentLocked(groupId: string, testMode?: boolean): Promise<boolean> {
+  const groupSnap = await dbRef(`groups/${groupId}`, testMode).get();
+  if (!groupSnap.exists()) return false;
+  const group = groupSnap.val();
+  const tournamentSnap = await dbRef(`tournaments/${group.tournamentId}`, testMode).get();
+  if (!tournamentSnap.exists()) return false;
+  return tournamentSnap.val().status !== "pre";
+}
+
 // ── Standalone brackets router (mounted at /brackets) ──
 
 export const standaloneBracketsRouter = Router();
@@ -65,6 +74,14 @@ standaloneBracketsRouter.put("/:id", async (req: Request<{ id: string }>, res: R
     return;
   }
 
+  if (picks !== undefined) {
+    const bracket = existing.val();
+    if (bracket.groupId && await isTournamentLocked(bracket.groupId, testMode)) {
+      res.status(403).json({ error: "Tournament has started — bracket is locked" });
+      return;
+    }
+  }
+
   const updates: Record<string, unknown> = { submittedAt: Date.now() };
   if (name !== undefined) updates.name = name;
   if (picks !== undefined) updates.picks = picks;
@@ -82,10 +99,16 @@ export const bracketsRouter = Router({ mergeParams: true });
 bracketsRouter.post("/", async (req: Request<{ id: string }>, res: Response) => {
   const { uid, testMode } = req as AuthenticatedRequest;
   const userId = `user_${uid}`;
+  const groupId = req.params.id;
   const { picks, bracketId } = req.body;
 
   if (!bracketId) {
     res.status(400).json({ error: "bracketId is required" });
+    return;
+  }
+
+  if (await isTournamentLocked(groupId, testMode)) {
+    res.status(403).json({ error: "Tournament has started — bracket is locked" });
     return;
   }
 
@@ -216,6 +239,11 @@ bracketsRouter.post("/:bracketId/sure-picks", async (req: Request<{ id: string; 
   const { bracketId } = req.params;
   const { sureLosers } = req.body;
 
+  if (await isTournamentLocked(groupId, testMode)) {
+    res.status(403).json({ error: "Tournament has started — bracket is locked" });
+    return;
+  }
+
   const bracketRefNode = dbRef(`brackets/${userId}/${bracketId}`, testMode);
   const bracketSnap = await bracketRefNode.get();
   if (!bracketSnap.exists()) {
@@ -264,20 +292,19 @@ bracketsRouter.post("/:bracketId/repicks", async (req: Request<{ id: string; bra
   }
 
   const repickCount = Object.keys(repicks).length;
-  if (bracket.repicksUsed + repickCount > group.repickConfig.repickCount) {
-    res.status(400).json({ error: "Exceeds allowed repick count" });
+  if (repickCount > group.repickConfig.repickCount) {
+    res.status(400).json({
+      error: `You can only make ${group.repickConfig.repickCount} repick${group.repickConfig.repickCount === 1 ? "" : "s"} but submitted ${repickCount}.`,
+    });
     return;
   }
 
   await bracketRefNode.update({
-    repicks: { ...bracket.repicks, ...repicks },
-    repicksUsed: bracket.repicksUsed + repickCount,
+    repicks,
+    repicksUsed: repickCount,
   });
 
-  await dbRef(`repicks/${groupId}/${userId}/${bracketId}`, testMode).set({
-    ...bracket.repicks,
-    ...repicks,
-  });
+  await dbRef(`repicks/${groupId}/${userId}/${bracketId}`, testMode).set(repicks);
 
-  res.json({ repicksUsed: bracket.repicksUsed + repickCount });
+  res.json({ repicksUsed: repickCount });
 });
