@@ -15,6 +15,7 @@ import { useFocusEffect } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 import { apiGet, apiPost } from "../../../../src/services/api";
 import { useAuth } from "../../../../src/contexts/AuthContext";
+import { useGroup } from "../../../../src/contexts/GroupContext";
 import { Button } from "../../../../src/components/Button";
 import { SectionCard } from "../../../../src/components/SectionCard";
 import { ProbabilityResults } from "../../../../src/components/ProbabilityResults";
@@ -40,6 +41,7 @@ export default function GroupDetail() {
   const router = useRouter();
   const navigation = useNavigation();
   const { profile } = useAuth();
+  const { refreshGroups } = useGroup();
 
   const [activeTab, setActiveTab] = useState<Tab>("leaderboard");
   const [group, setGroup] = useState<Group | null>(null);
@@ -154,6 +156,30 @@ export default function GroupDetail() {
     );
   };
 
+  const handleLeaveGroup = () => {
+    if (!group) return;
+    Alert.alert(
+      "Leave Group",
+      `Are you sure you want to leave "${group.name}"? Your brackets will be unassigned and sure picks / repicks will be cleared.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Leave",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await apiPost(`/groups/${id}/leave`);
+              await refreshGroups();
+              router.back();
+            } catch (e: any) {
+              Alert.alert("Error", e.message || "Failed to leave group");
+            }
+          },
+        },
+      ]
+    );
+  };
+
   const doRemoveBracket = async (bracketId: string) => {
     try {
       await apiPost(`/groups/${id}/brackets/remove`, { bracketId });
@@ -251,7 +277,7 @@ export default function GroupDetail() {
           userId={profile?.id || ""}
         />
       ) : (
-        <SettingsTab group={group} isLeader={isLeader} />
+        <SettingsTab group={group} isLeader={isLeader} onLeaveGroup={handleLeaveGroup} />
       )}
     </View>
   );
@@ -419,9 +445,11 @@ function BracketsTab({
 function SettingsTab({
   group,
   isLeader,
+  onLeaveGroup,
 }: {
   group: Group;
   isLeader: boolean;
+  onLeaveGroup: () => void;
 }) {
   const router = useRouter();
   const sp = group.surePickConfig;
@@ -481,6 +509,16 @@ function SettingsTab({
           title="Edit Settings"
           onPress={() => router.push(`/(main)/groups/${group.id}/settings`)}
           variant="secondary"
+        />
+      )}
+
+      {!isLeader && (
+        <Button
+          title="Leave Group"
+          onPress={onLeaveGroup}
+          variant="outline"
+          style={{ marginTop: spacing.md }}
+          textStyle={{ color: colors.error }}
         />
       )}
 

@@ -28,6 +28,26 @@ authRouter.post("/register", authenticate, async (req, res) => {
   res.json({ user });
 });
 
+// PUT /auth/profile — update profile
+authRouter.put("/profile", authenticate, async (req, res) => {
+  const { uid } = req as AuthenticatedRequest;
+  const { displayName } = req.body;
+
+  if (!displayName || !displayName.trim()) {
+    res.status(400).json({ error: "displayName is required" });
+    return;
+  }
+
+  const userId = `user_${uid}`;
+  await db.ref(`users/${userId}`).update({
+    displayName: displayName.trim(),
+    updatedAt: Date.now(),
+  });
+
+  const snap = await db.ref(`users/${userId}`).get();
+  res.json({ user: snap.val() });
+});
+
 // GET /auth/profile — get current user's profile
 authRouter.get("/profile", authenticate, async (req, res) => {
   const { uid } = req as AuthenticatedRequest;

@@ -91,6 +91,38 @@ standaloneBracketsRouter.put("/:id", async (req: Request<{ id: string }>, res: R
   res.json({ bracket: snap.val() });
 });
 
+// DELETE /brackets/:id — delete a bracket
+standaloneBracketsRouter.delete("/:id", async (req: Request<{ id: string }>, res: Response) => {
+  const { uid, testMode } = req as AuthenticatedRequest;
+  const userId = `user_${uid}`;
+  const bracketId = req.params.id;
+
+  const bracketRefNode = dbRef(`brackets/${userId}/${bracketId}`, testMode);
+  const existing = await bracketRefNode.get();
+  if (!existing.exists()) {
+    res.status(404).json({ error: "Bracket not found" });
+    return;
+  }
+
+  const bracket = existing.val();
+  const cleanups: Promise<void>[] = [];
+
+  // If bracket is in a group, clean up group indexes
+  if (bracket.groupId) {
+    const groupId = bracket.groupId;
+    cleanups.push(
+      dbRef(`groupBrackets/${groupId}/${userId}/${bracketId}`, testMode).remove(),
+      dbRef(`surePicks/${groupId}/${userId}/${bracketId}`, testMode).remove(),
+      dbRef(`repicks/${groupId}/${userId}/${bracketId}`, testMode).remove(),
+    );
+  }
+
+  cleanups.push(bracketRefNode.remove());
+  await Promise.all(cleanups);
+
+  res.json({ ok: true });
+});
+
 // ── Group-scoped brackets router (mounted at /groups/:id/bracket) ──
 
 export const bracketsRouter = Router({ mergeParams: true });

@@ -13,7 +13,7 @@ import { useFocusEffect } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 import { useGroup } from "../../../src/contexts/GroupContext";
 import { useTournament } from "../../../src/hooks/useTournament";
-import { apiGet, apiPut } from "../../../src/services/api";
+import { apiGet, apiPut, apiDelete } from "../../../src/services/api";
 import { colors, fontSize, spacing, borderRadius } from "../../../src/theme";
 import type { GetUserBracketsResponse, UserBracket } from "@madness/shared";
 import {
@@ -93,6 +93,28 @@ export default function BracketListScreen() {
     }
   };
 
+  const handleDelete = (bracket: UserBracket) => {
+    Alert.alert(
+      "Delete Bracket",
+      `Are you sure you want to delete "${bracket.name}"? This cannot be undone.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await apiDelete(`/brackets/${bracket.id}`);
+              setBrackets((prev) => prev.filter((b) => b.id !== bracket.id));
+            } catch (e: any) {
+              Alert.alert("Error", e.message || "Failed to delete bracket");
+            }
+          },
+        },
+      ]
+    );
+  };
+
   const handleOpenBracket = (bracket: UserBracket) => {
     router.push({
       pathname: "/(main)/bracket/[id]",
@@ -160,6 +182,17 @@ export default function BracketListScreen() {
                     name="pencil"
                     size={18}
                     color={colors.textSecondary}
+                  />
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.editButton}
+                  onPress={() => handleDelete(item)}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <Ionicons
+                    name="trash-outline"
+                    size={18}
+                    color={colors.error}
                   />
                 </TouchableOpacity>
                 <Ionicons

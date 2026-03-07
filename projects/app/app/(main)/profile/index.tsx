@@ -1,7 +1,9 @@
 import React from "react";
-import { View, Text, StyleSheet } from "react-native";
+import { View, Text, StyleSheet, TouchableOpacity, Alert, Platform } from "react-native";
 import { signOut } from "firebase/auth";
+import { Ionicons } from "@expo/vector-icons";
 import { firebaseAuth } from "../../../src/firebase";
+import { apiPut } from "../../../src/services/api";
 import { useAuth } from "../../../src/contexts/AuthContext";
 import { useTestMode } from "../../../src/contexts/TestModeContext";
 import { Button } from "../../../src/components/Button";
@@ -9,17 +11,53 @@ import { ToggleRow } from "../../../src/components/ToggleRow";
 import { colors, fontSize, spacing, borderRadius } from "../../../src/theme";
 
 export default function ProfileScreen() {
-  const { profile, firebaseUser } = useAuth();
+  const { profile, firebaseUser, refreshProfile } = useAuth();
   const { testMode, setTestMode } = useTestMode();
 
   const handleSignOut = async () => {
     await signOut(firebaseAuth);
   };
 
+  const handleEditName = () => {
+    if (Platform.OS === "ios") {
+      Alert.prompt(
+        "Edit Display Name",
+        "Enter a new display name:",
+        [
+          { text: "Cancel", style: "cancel" },
+          {
+            text: "Save",
+            onPress: async (newName?: string) => {
+              if (newName && newName.trim()) {
+                try {
+                  await apiPut("/auth/profile", { displayName: newName.trim() });
+                  await refreshProfile();
+                } catch (e: any) {
+                  Alert.alert("Error", e.message || "Failed to update name");
+                }
+              }
+            },
+          },
+        ],
+        "plain-text",
+        profile?.displayName || ""
+      );
+    } else {
+      Alert.alert(
+        "Edit Display Name",
+        `Current name: "${profile?.displayName || "User"}"`,
+        [{ text: "OK" }]
+      );
+    }
+  };
+
   return (
     <View style={styles.container}>
       <View style={styles.card}>
-        <Text style={styles.name}>{profile?.displayName || "User"}</Text>
+        <TouchableOpacity style={styles.nameRow} onPress={handleEditName} activeOpacity={0.7}>
+          <Text style={styles.name}>{profile?.displayName || "User"}</Text>
+          <Ionicons name="pencil" size={16} color={colors.textSecondary} style={{ marginLeft: spacing.xs }} />
+        </TouchableOpacity>
         <Text style={styles.email}>{firebaseUser?.email}</Text>
       </View>
 
@@ -64,11 +102,15 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
+  nameRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: spacing.xs,
+  },
   name: {
     color: colors.text,
     fontSize: fontSize.xl,
     fontWeight: "700",
-    marginBottom: spacing.xs,
   },
   email: {
     color: colors.textSecondary,

@@ -283,6 +283,58 @@ groupsRouter.post("/:id/brackets/remove", async (req, res) => {
   res.json({ bracket: updated.val() });
 });
 
+// POST /groups/:id/leave — leave group (non-leaders only)
+groupsRouter.post("/:id/leave", async (req, res) => {
+  const { uid, testMode } = req as AuthenticatedRequest;
+  const userId = `user_${uid}`;
+  const groupId = req.params.id;
+
+  const groupSnap = await dbRef(`groups/${groupId}`, testMode).get();
+  if (!groupSnap.exists()) {
+    res.status(404).json({ error: "Group not found" });
+    return;
+  }
+
+  const group = groupSnap.val();
+  if (group.leaderId === userId) {
+    res.status(400).json({ error: "Leader cannot leave" });
+    return;
+  }
+
+  const isMember = await dbRef(`groupMembers/${groupId}/${userId}`, testMode).get();
+  if (!isMember.exists()) {
+    res.status(400).json({ error: "Not a member of this group" });
+    return;
+  }
+
+  // Clean up any brackets assigned to this group
+  const userBracketsSnap = await dbRef(`groupBrackets/${groupId}/${userId}`, testMode).get();
+  const bracketCleanups: Promise<void>[] = [];
+  if (userBracketsSnap.exists()) {
+    for (const bracketId of Object.keys(userBracketsSnap.val())) {
+      bracketCleanups.push(
+        dbRef(`brackets/${userId}/${bracketId}`, testMode).update({
+          groupId: null,
+          sureLosers: [],
+          repicksUsed: 0,
+          repicks: {},
+        }),
+        dbRef(`surePicks/${groupId}/${userId}/${bracketId}`, testMode).remove(),
+        dbRef(`repicks/${groupId}/${userId}/${bracketId}`, testMode).remove(),
+      );
+    }
+  }
+
+  await Promise.all([
+    ...bracketCleanups,
+    dbRef(`groupBrackets/${groupId}/${userId}`, testMode).remove(),
+    dbRef(`groupMembers/${groupId}/${userId}`, testMode).remove(),
+    dbRef(`userGroups/${userId}/${groupId}`, testMode).remove(),
+  ]);
+
+  res.json({ ok: true });
+});
+
 // Mount sub-routes for group-specific resources
 groupsRouter.use("/:id/bracket", bracketsRouter);
 groupsRouter.use("/:id/score", scoringRouter);
