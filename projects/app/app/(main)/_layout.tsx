@@ -1,5 +1,6 @@
 import { Tabs } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
+import { StackActions } from "@react-navigation/native";
 import { colors } from "../../src/theme";
 
 export default function MainLayout() {
@@ -22,6 +23,13 @@ export default function MainLayout() {
             <Ionicons name="people" size={size} color={color} />
           ),
         }}
+        listeners={({ navigation }) => ({
+          tabPress: () => {
+            if (navigation.isFocused()) {
+              navigation.dispatch(StackActions.popToTop());
+            }
+          },
+        })}
       />
       <Tabs.Screen
         name="bracket"
@@ -32,6 +40,13 @@ export default function MainLayout() {
             <Ionicons name="git-branch-outline" size={size} color={color} />
           ),
         }}
+        listeners={({ navigation }) => ({
+          tabPress: () => {
+            if (navigation.isFocused()) {
+              navigation.dispatch(StackActions.popToTop());
+            }
+          },
+        })}
       />
       <Tabs.Screen
         name="profile"
@@ -42,6 +57,13 @@ export default function MainLayout() {
             <Ionicons name="person-circle-outline" size={size} color={color} />
           ),
         }}
+        listeners={({ navigation }) => ({
+          tabPress: () => {
+            if (navigation.isFocused()) {
+              navigation.dispatch(StackActions.popToTop());
+            }
+          },
+        })}
       />
     </Tabs>
   );

@@ -55,7 +55,8 @@ const ROUND_LABELS: Record<Round, string> = {
 type ActiveTab = Round | "SURE_LOSERS";
 
 export default function BracketEditorScreen() {
-  const { id: bracketId } = useLocalSearchParams<{ id: string }>();
+  const { id, bracketId: bracketIdParam } = useLocalSearchParams<{ id: string; bracketId?: string }>();
+  const bracketId = bracketIdParam || id;
   const navigation = useNavigation();
   const router = useRouter();
   const { tournament, loading: tournamentLoading, error: tournamentError } = useTournament();

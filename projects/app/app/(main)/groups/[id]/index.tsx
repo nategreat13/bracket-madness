@@ -129,8 +129,8 @@ export default function GroupDetail() {
 
       setMyBrackets((prev) => [...prev, assigned]);
       router.push({
-        pathname: "/(main)/bracket/[id]",
-        params: { id: assigned.id },
+        pathname: `/(main)/groups/${id}/bracket-edit`,
+        params: { bracketId: assigned.id },
       });
     } catch (e: any) {
       Alert.alert("Error", e.message || "Failed to create bracket");
@@ -210,11 +210,11 @@ export default function GroupDetail() {
           onViewBracket={(entry) =>
             entry.userId === profile?.id
               ? router.push({
-                  pathname: "/(main)/bracket/[id]",
-                  params: { id: entry.bracketId },
+                  pathname: `/(main)/groups/${id}/bracket-edit`,
+                  params: { bracketId: entry.bracketId },
                 })
               : router.push({
-                  pathname: "/(main)/bracket/view",
+                  pathname: `/(main)/groups/${id}/bracket-view`,
                   params: {
                     bracketId: entry.bracketId,
                     userId: entry.userId,
@@ -235,8 +235,8 @@ export default function GroupDetail() {
           onRemoveBracket={handleRemoveBracket}
           onOpenBracket={(b) =>
             router.push({
-              pathname: "/(main)/bracket/[id]",
-              params: { id: b.id },
+              pathname: `/(main)/groups/${id}/bracket-edit`,
+              params: { bracketId: b.id },
             })
           }
         />

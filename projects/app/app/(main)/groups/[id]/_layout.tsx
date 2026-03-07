@@ -31,6 +31,14 @@ export default function GroupDetailLayout() {
         name="settings"
         options={{ title: "Settings" }}
       />
+      <Stack.Screen
+        name="bracket-edit"
+        options={{ title: "Edit Bracket" }}
+      />
+      <Stack.Screen
+        name="bracket-view"
+        options={{ title: "View Bracket" }}
+      />
     </Stack>
   );
 }
