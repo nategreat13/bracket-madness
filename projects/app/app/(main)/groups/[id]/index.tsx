@@ -306,9 +306,9 @@ function LeaderboardTab({
           <View style={styles.lbRow}>
             <Text style={styles.lbRank}>{index + 1}</Text>
             <View style={{ flex: 1 }}>
-              <Text style={styles.lbName}>{item.displayName}</Text>
+              <Text style={styles.lbName}>{item.bracketName}</Text>
               <View style={styles.lbSubRow}>
-                <Text style={styles.lbBracketName}>{item.bracketName}</Text>
+                <Text style={styles.lbBracketName}>{item.displayName}</Text>
                 {isComplete ? (
                   <Ionicons name="checkmark-circle" size={14} color={colors.success} style={{ marginLeft: 6 }} />
                 ) : (
