@@ -203,10 +203,6 @@ export async function probabilitiesHandler(req: Request<{ id: string }>, res: Re
     return;
   }
 
-  // Load current scores
-  const scoresSnap = await dbRef(`scores/${groupId}`, testMode).get();
-  const currentScores = scoresSnap.exists() ? scoresSnap.val() : {};
-
   const allUsers = indexSnap.val();
   const bracketInputs: any[] = [];
 
@@ -222,16 +218,21 @@ export async function probabilitiesHandler(req: Request<{ id: string }>, res: Re
           if (!bracketSnap.exists()) return;
           const bracket = bracketSnap.val();
 
-          const scoreData = currentScores[bracketId] || {};
+          const surePickScore = calculateSurePickScore(
+            bracket.sureLosers || [],
+            tournament.games,
+            group.surePickConfig
+          );
+
           bracketInputs.push({
             userId,
             displayName,
             bracketId,
             bracketName: bracket.name || "Bracket",
             bracket,
-            currentScore: scoreData.totalScore || 0,
-            surePickScore: scoreData.surePickScore || 0,
-            propScore: scoreData.propScore || 0,
+            currentScore: 0,
+            surePickScore,
+            propScore: 0,
           });
         })
       );

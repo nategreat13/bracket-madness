@@ -19,10 +19,6 @@ export function ProbabilityResults({ data }: Props) {
     <SectionCard title="Win Probabilities">
       <View style={styles.header}>
         <Text style={styles.methodText}>
-          {data.method === "brute_force" ? "Exact" : "Monte Carlo"} — {data.totalScenarios.toLocaleString()} scenarios
-          {data.samplesUsed ? ` (${data.samplesUsed.toLocaleString()} samples)` : ""}
-        </Text>
-        <Text style={styles.methodText}>
           {data.remainingGames} game{data.remainingGames !== 1 ? "s" : ""} remaining
         </Text>
       </View>

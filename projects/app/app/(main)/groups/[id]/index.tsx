@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   View,
   Text,
@@ -8,6 +8,7 @@ import {
   TouchableOpacity,
   Alert,
   Platform,
+  ActivityIndicator,
 } from "react-native";
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import { useFocusEffect } from "@react-navigation/native";
@@ -16,6 +17,7 @@ import { apiGet, apiPost } from "../../../../src/services/api";
 import { useAuth } from "../../../../src/contexts/AuthContext";
 import { Button } from "../../../../src/components/Button";
 import { SectionCard } from "../../../../src/components/SectionCard";
+import { ProbabilityResults } from "../../../../src/components/ProbabilityResults";
 import { colors, fontSize, spacing, borderRadius } from "../../../../src/theme";
 import type {
   Group,
@@ -25,11 +27,13 @@ import type {
   GetAllBracketsResponse,
   LeaderboardEntry,
   LeaderboardResponse,
+  WhatIfProbabilityResponse,
+  Tournament,
 } from "@madness/shared";
 import { useTournament } from "../../../../src/hooks/useTournament";
 import { WhatIfTab } from "../../../../src/components/WhatIfTab";
 
-type Tab = "leaderboard" | "brackets" | "settings" | "whatif";
+type Tab = "leaderboard" | "brackets" | "odds" | "settings" | "whatif";
 
 export default function GroupDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -173,30 +177,30 @@ export default function GroupDetail() {
       <View style={styles.tabBar}>
         {(
           tournament?.status === "active"
-            ? (["leaderboard", "brackets", "whatif", "settings"] as const)
+            ? (["leaderboard", "brackets", "odds", "whatif", "settings"] as const)
             : (["leaderboard", "brackets", "settings"] as const)
-        ).map((tab) => (
-          <TouchableOpacity
-            key={tab}
-            style={[styles.tab, activeTab === tab && styles.tabActive]}
-            onPress={() => setActiveTab(tab)}
-          >
-            <Text
-              style={[
-                styles.tabText,
-                activeTab === tab && styles.tabTextActive,
-              ]}
+        ).map((tab) => {
+          const iconName: Record<Tab, keyof typeof Ionicons.glyphMap> = {
+            leaderboard: "trophy-outline",
+            brackets: "grid-outline",
+            odds: "stats-chart-outline",
+            whatif: "flask-outline",
+            settings: "settings-outline",
+          };
+          return (
+            <TouchableOpacity
+              key={tab}
+              style={[styles.tab, activeTab === tab && styles.tabActive]}
+              onPress={() => setActiveTab(tab)}
             >
-              {tab === "leaderboard"
-                ? "Leaderboard"
-                : tab === "brackets"
-                  ? "My Brackets"
-                  : tab === "whatif"
-                    ? "What If"
-                    : "Settings"}
-            </Text>
-          </TouchableOpacity>
-        ))}
+              <Ionicons
+                name={iconName[tab]}
+                size={20}
+                color={activeTab === tab ? colors.text : colors.textMuted}
+              />
+            </TouchableOpacity>
+          );
+        })}
       </View>
 
       {activeTab === "leaderboard" ? (
@@ -236,6 +240,8 @@ export default function GroupDetail() {
             })
           }
         />
+      ) : activeTab === "odds" && tournament ? (
+        <ProbabilitiesTab groupId={id!} tournament={tournament} />
       ) : activeTab === "whatif" && tournament ? (
         <WhatIfTab
           group={group}
@@ -483,6 +489,69 @@ function SettingsTab({
   );
 }
 
+// ── Probabilities Tab ──
+
+function ProbabilitiesTab({
+  groupId,
+  tournament,
+}: {
+  groupId: string;
+  tournament: Tournament;
+}) {
+  const [data, setData] = useState<WhatIfProbabilityResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  // Check if R32 is complete
+  const r32Complete = Object.values(tournament.games).every(
+    (g) => g.round !== "R32" || g.status === "post"
+  );
+
+  useEffect(() => {
+    if (!r32Complete) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    apiGet<WhatIfProbabilityResponse>(`/groups/${groupId}/probabilities`)
+      .then(setData)
+      .catch((e) => setError(e.message || "Failed to load probabilities"))
+      .finally(() => setLoading(false));
+  }, [groupId, r32Complete]);
+
+  if (!r32Complete) {
+    return (
+      <View style={styles.centered}>
+        <Text style={styles.emptyHint}>
+          Check back once the Round of 32 is complete.
+        </Text>
+      </View>
+    );
+  }
+
+  if (loading) {
+    return (
+      <View style={styles.centered}>
+        <ActivityIndicator color={colors.accent} />
+      </View>
+    );
+  }
+
+  if (error || !data) {
+    return (
+      <View style={styles.centered}>
+        <Text style={styles.emptyHint}>{error || "No data available"}</Text>
+      </View>
+    );
+  }
+
+  return (
+    <ScrollView contentContainerStyle={styles.tabContent}>
+      <ProbabilityResults data={data} />
+    </ScrollView>
+  );
+}
+
 const styles = StyleSheet.create({
   container: {
     flex: 1,
@@ -526,6 +595,11 @@ const styles = StyleSheet.create({
   // Tab content
   tabContent: {
     padding: spacing.md,
+  },
+  centered: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
   },
 
   // Empty hint

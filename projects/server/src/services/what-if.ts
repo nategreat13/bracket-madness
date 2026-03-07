@@ -12,7 +12,7 @@ const PREV_ROUND: Partial<Record<Round, Round>> = {
 };
 
 export function getRemainingGames(games: Record<string, Game>): Game[] {
-  return Object.values(games).filter(g => g.winnerId === null);
+  return Object.values(games).filter(g => !g.winnerId);
 }
 
 function gamesByRound(games: Record<string, Game>): Record<Round, Game[]> {
@@ -208,8 +208,8 @@ export function computeProbabilities(
       // All entries from i to j-1 share this rank
       for (let k = i; k < j; k++) {
         if (rank === 1) firstCount.set(scores[k].bracketId, (firstCount.get(scores[k].bracketId) ?? 0) + 1);
-        if (rank <= 2) secondCount.set(scores[k].bracketId, (secondCount.get(scores[k].bracketId) ?? 0) + 1);
-        if (rank <= 3) thirdCount.set(scores[k].bracketId, (thirdCount.get(scores[k].bracketId) ?? 0) + 1);
+        if (rank === 2) secondCount.set(scores[k].bracketId, (secondCount.get(scores[k].bracketId) ?? 0) + 1);
+        if (rank === 3) thirdCount.set(scores[k].bracketId, (thirdCount.get(scores[k].bracketId) ?? 0) + 1);
       }
       rank = j + 1;
       i = j;
