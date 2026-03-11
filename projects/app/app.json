@@ -24,9 +24,16 @@
       },
       "package": "com.bracketmadness.app"
     },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/3dea5572-855b-4b81-97c0-7582cd917344"
+    },
     "plugins": [
       "expo-router",
-      "expo-apple-authentication"
+      "expo-apple-authentication",
+      "expo-updates"
     ],
     "extra": {
       "router": {},

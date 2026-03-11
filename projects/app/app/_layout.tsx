@@ -1,4 +1,5 @@
 import { Slot, useRouter, useSegments } from "expo-router";
+import * as Updates from "expo-updates";
 import { useEffect } from "react";
 import { View } from "react-native";
 import { AuthProvider, useAuth } from "../src/contexts/AuthContext";
@@ -29,6 +30,15 @@ function AuthGate() {
 }
 
 export default function RootLayout() {
+  useEffect(() => {
+    if (__DEV__) return;
+    Updates.checkForUpdateAsync()
+      .then(({ isAvailable }) => {
+        if (isAvailable) return Updates.fetchUpdateAsync();
+      })
+      .catch(() => {});
+  }, []);
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <TestModeProvider>
