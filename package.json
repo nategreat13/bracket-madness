@@ -5,11 +5,11 @@
     "projects/*"
   ],
   "scripts": {
-    "dev1": "rm -rf projects/server/shared && cp -r projects/shared projects/server/shared && concurrently \"yarn workspace @madness/server tsc --watch --noEmit --preserveWatchOutput\" \"yarn workspace @madness/server tsx watch src/dev.ts\"",
+    "dev1": "yarn workspace @madness/shared build && rm -rf projects/server/shared && cp -r projects/shared projects/server/shared && concurrently \"yarn workspace @madness/server tsc --watch --noEmit --preserveWatchOutput\" \"yarn workspace @madness/server tsx watch src/dev.ts\"",
     "dev2": "yarn workspace @madness/app start",
-    "time-machine": "rm -rf projects/server/shared && cp -r projects/shared projects/server/shared && yarn workspace @madness/server tsx src/scripts/time-machine.ts",
-    "seed-tournament": "rm -rf projects/server/shared && cp -r projects/shared projects/server/shared && yarn workspace @madness/server tsx src/scripts/seed-tournament.ts",
-    "deploy:api": "rm -rf projects/server/shared && cp -r projects/shared projects/server/shared && yarn workspace @madness/server deploy"
+    "time-machine": "yarn workspace @madness/shared build && rm -rf projects/server/shared && cp -r projects/shared projects/server/shared && yarn workspace @madness/server tsx src/scripts/time-machine.ts",
+    "seed-tournament": "yarn workspace @madness/shared build && rm -rf projects/server/shared && cp -r projects/shared projects/server/shared && yarn workspace @madness/server tsx src/scripts/seed-tournament.ts",
+    "deploy:api": "yarn workspace @madness/shared build && rm -rf projects/server/shared && cp -r projects/shared projects/server/shared && yarn workspace @madness/server build && firebase deploy --only functions"
   },
   "devDependencies": {
     "concurrently": "^9.2.1"

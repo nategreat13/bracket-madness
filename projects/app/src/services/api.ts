@@ -3,7 +3,7 @@ import { firebaseAuth } from "../firebase";
 
 const API_BASE = __DEV__
   ? "http://localhost:3001"
-  : "https://api-XXXXX.cloudfunctions.net";
+  : "https://us-central1-madness-f6029.cloudfunctions.net/api";
 
 async function getAuthHeaders(): Promise<Record<string, string>> {
   const user = firebaseAuth.currentUser;
