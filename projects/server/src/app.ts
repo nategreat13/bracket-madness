@@ -1,4 +1,4 @@
-import express from "express";
+import express, { Request, Response, NextFunction } from "express";
 import cors from "cors";
 import { authRouter } from "./routes/auth";
 import { groupsRouter } from "./routes/groups";
@@ -37,5 +37,12 @@ app.use("/auth", authRouter);
 app.use("/groups", groupsRouter);
 app.use("/brackets", standaloneBracketsRouter);
 app.use("/tournament", tournamentRouter);
+
+// Global error handler — catches rejected promises from async routes (Express 5)
+app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+  const message = err instanceof Error ? err.message : "Internal server error";
+  console.error("Unhandled error:", err);
+  res.status(500).json({ error: message });
+});
 
 export { app };
