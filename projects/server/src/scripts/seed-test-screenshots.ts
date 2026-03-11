@@ -1,6 +1,5 @@
 /**
- * Seeds the `test/` RTDB prefix with a realistic group at end-of-R32 for
- * App Store screenshots.
+ * Seeds RTDB with a realistic group at end-of-R32 for screenshots/review.
  *
  * Creates:
  *  - Tournament (2024 BDL data, R64+R32 complete, S16+ set to pre)
@@ -9,7 +8,9 @@
  *  - 12 brackets with varied scores and sure losers
  *  - Computed scores
  *
- * Usage: npx ts-node --project tsconfig.json src/scripts/seed-test-screenshots.ts
+ * Usage:
+ *   npx ts-node --project tsconfig.json src/scripts/seed-test-screenshots.ts
+ *   npx ts-node --project tsconfig.json src/scripts/seed-test-screenshots.ts --prefix app-store-test
  */
 import dotenv from "dotenv";
 dotenv.config({ path: ".secret.local" });
@@ -126,8 +127,22 @@ function resolveRegionNames(games: BdlGame[]): Record<string, string> {
   return regionNames;
 }
 
+// ── CLI args ─────────────────────────────────────────────────────────
+function parseArgs() {
+  const args = process.argv.slice(2);
+  let prefix = "test";
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === "--prefix" && args[i + 1]) {
+      prefix = args[i + 1];
+      i++;
+    }
+  }
+  return { prefix };
+}
+
 // ── Constants ────────────────────────────────────────────────────────
-const REAL_USER_ID = "user_Dlcnux5ttAacbEYGnmKdq88uzQB3";
+const NATE_USER_ID = "user_Dlcnux5ttAacbEYGnmKdq88uzQB3";
+const REVIEW_USER_ID = "user_D2SYC7IMtsRfcdCBH4LPfwWBiEo1";
 const GROUP_ID = "group_screenshot_001";
 const TOURNAMENT_ID = "tournament_2024";
 
@@ -431,6 +446,13 @@ function generateBracketPicks(
 
 // ── Main ─────────────────────────────────────────────────────────────
 async function main() {
+  const { prefix } = parseArgs();
+  const isAppStoreTest = prefix === "app-store-test";
+  const realUserId = isAppStoreTest ? REVIEW_USER_ID : NATE_USER_ID;
+  const realDisplayName = isAppStoreTest ? "App Reviewer" : "Nate";
+
+  console.log(`Prefix: ${prefix}/`);
+  console.log(`Real user: ${realUserId} (${realDisplayName})`);
   console.log("Fetching 2024 bracket from BDL API...");
   const bdlGames = await fetchBracket(2024);
   console.log(`Got ${bdlGames.length} games`);
@@ -460,8 +482,8 @@ async function main() {
       bracketIndex: i < REAL_USER_BRACKET_INDEX ? i : i + 1,
     })),
     {
-      id: REAL_USER_ID,
-      displayName: "Nate",
+      id: realUserId,
+      displayName: realDisplayName,
       bracketIndex: REAL_USER_BRACKET_INDEX,
     },
   ].sort((a, b) => a.bracketIndex - b.bracketIndex);
@@ -470,13 +492,13 @@ async function main() {
   const updates: Record<string, any> = {};
 
   // 1. Tournament
-  updates[`test/tournaments/${TOURNAMENT_ID}`] = tournament;
+  updates[`${prefix}/tournaments/${TOURNAMENT_ID}`] = tournament;
 
   // 2. Group
   const group = {
     id: GROUP_ID,
     name: "The Backboard Club",
-    leaderId: REAL_USER_ID,
+    leaderId: realUserId,
     tournamentId: TOURNAMENT_ID,
     inviteCode: "DUNK2024",
     scoringMatrix,
@@ -487,7 +509,7 @@ async function main() {
     propPointValues: {},
     createdAt: Date.now(),
   };
-  updates[`test/groups/${GROUP_ID}`] = group;
+  updates[`${prefix}/groups/${GROUP_ID}`] = group;
 
   // 3. Users, brackets, group memberships
   const scoreUpdates: Record<string, any> = {};
@@ -497,8 +519,8 @@ async function main() {
     const bracketId = `bracket_ss_${String(bracketIndex + 1).padStart(2, "0")}`;
     const bracketName = BRACKET_NAMES[bracketIndex];
 
-    // User profile (global — no test/ prefix)
-    if (userId !== REAL_USER_ID) {
+    // User profile (global — no prefix)
+    if (userId !== realUserId) {
       updates[`users/${userId}`] = {
         id: userId,
         email: `${userId}@example.com`,
@@ -509,9 +531,9 @@ async function main() {
     }
 
     // Group membership
-    updates[`test/groupMembers/${GROUP_ID}/${userId}`] = true;
-    updates[`test/userGroups/${userId}/${GROUP_ID}`] = true;
-    updates[`test/groupBrackets/${GROUP_ID}/${userId}/${bracketId}`] = true;
+    updates[`${prefix}/groupMembers/${GROUP_ID}/${userId}`] = true;
+    updates[`${prefix}/userGroups/${userId}/${GROUP_ID}`] = true;
+    updates[`${prefix}/groupBrackets/${GROUP_ID}/${userId}/${bracketId}`] = true;
 
     // Generate picks with deterministic randomness
     const rand = mulberry32(bracketIndex * 1000 + 42);
@@ -534,8 +556,8 @@ async function main() {
       lockedAt: Date.now() - 7 * 24 * 60 * 60 * 1000,
     };
 
-    updates[`test/brackets/${userId}/${bracketId}`] = bracket;
-    updates[`test/surePicks/${GROUP_ID}/${userId}/${bracketId}`] = {
+    updates[`${prefix}/brackets/${userId}/${bracketId}`] = bracket;
+    updates[`${prefix}/surePicks/${GROUP_ID}/${userId}/${bracketId}`] = {
       sureLosers,
     };
 
@@ -564,12 +586,12 @@ async function main() {
     );
   }
 
-  updates[`test/scores/${GROUP_ID}`] = scoreUpdates;
+  updates[`${prefix}/scores/${GROUP_ID}`] = scoreUpdates;
 
   // Write everything to Firebase in one multi-path update
   console.log("\nWriting to Firebase RTDB...");
   await db.ref().update(updates);
-  console.log("Done! Screenshot data seeded under test/ prefix.");
+  console.log(`Done! Screenshot data seeded under ${prefix}/ prefix.`);
   console.log(`  Group: ${GROUP_ID}`);
   console.log(`  Tournament: ${TOURNAMENT_ID}`);
   console.log(`  Brackets: ${allUsers.length}`);
