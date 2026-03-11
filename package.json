@@ -9,7 +9,8 @@
     "dev2": "yarn workspace @madness/app start",
     "time-machine": "yarn workspace @madness/shared build && rm -rf projects/server/shared && cp -r projects/shared projects/server/shared && yarn workspace @madness/server tsx src/scripts/time-machine.ts",
     "seed-tournament": "yarn workspace @madness/shared build && rm -rf projects/server/shared && cp -r projects/shared projects/server/shared && yarn workspace @madness/server tsx src/scripts/seed-tournament.ts",
-    "deploy:api": "yarn workspace @madness/shared build && rm -rf projects/server/shared && cp -r projects/shared projects/server/shared && yarn workspace @madness/server build && firebase deploy --only functions"
+    "deploy:api": "yarn workspace @madness/shared build && rm -rf projects/server/shared && cp -r projects/shared projects/server/shared && yarn workspace @madness/server build && firebase deploy --only functions",
+    "postinstall": "yarn workspace @madness/shared build"
   },
   "devDependencies": {
     "concurrently": "^9.2.1"
