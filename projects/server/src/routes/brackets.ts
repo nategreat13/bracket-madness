@@ -1,6 +1,7 @@
 import { Router, Request, Response } from "express";
 import { authenticate, AuthenticatedRequest } from "../middleware/authenticate";
 import { db, dbRef } from "../firebase";
+import { getTournamentStartDate } from "@madness/shared";
 
 async function isTournamentLocked(groupId: string, testMode?: boolean): Promise<boolean> {
   const groupSnap = await dbRef(`groups/${groupId}`, testMode).get();
@@ -8,7 +9,10 @@ async function isTournamentLocked(groupId: string, testMode?: boolean): Promise<
   const group = groupSnap.val();
   const tournamentSnap = await dbRef(`tournaments/${group.tournamentId}`, testMode).get();
   if (!tournamentSnap.exists()) return false;
-  return tournamentSnap.val().status !== "pre";
+  const tournament = tournamentSnap.val();
+  if (tournament.status !== "pre") return true;
+  const startDate = getTournamentStartDate(tournament.games);
+  return startDate !== null && Date.now() >= startDate.getTime();
 }
 
 // ── Standalone brackets router (mounted at /brackets) ──
@@ -76,9 +80,30 @@ standaloneBracketsRouter.put("/:id", async (req: Request<{ id: string }>, res: R
 
   if (picks !== undefined) {
     const bracket = existing.val();
-    if (bracket.groupId && await isTournamentLocked(bracket.groupId, testMode)) {
-      res.status(403).json({ error: "Tournament has started — bracket is locked" });
-      return;
+    if (bracket.groupId) {
+      if (await isTournamentLocked(bracket.groupId, testMode)) {
+        res.status(403).json({ error: "Tournament has started — bracket is locked" });
+        return;
+      }
+    } else {
+      // Ungrouped bracket — check time-based lock against latest tournament
+      const tournamentsSnap = await dbRef("tournaments", testMode).get();
+      if (tournamentsSnap.exists()) {
+        const tournaments = tournamentsSnap.val();
+        const ids = Object.keys(tournaments);
+        const latest = tournaments[ids[ids.length - 1]];
+        if (latest) {
+          if (latest.status !== "pre") {
+            res.status(403).json({ error: "Tournament has started — bracket is locked" });
+            return;
+          }
+          const startDate = getTournamentStartDate(latest.games);
+          if (startDate && Date.now() >= startDate.getTime()) {
+            res.status(403).json({ error: "Tournament has started — bracket is locked" });
+            return;
+          }
+        }
+      }
     }
   }
 

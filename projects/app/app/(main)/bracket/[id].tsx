@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState, useCallback } from "react";
 import {
   View,
   Text,
@@ -23,6 +23,7 @@ import {
   getCurrentRound,
 } from "../../../src/utils/bracket-utils";
 import { useTournament } from "../../../src/hooks/useTournament";
+import { useCountdown } from "../../../src/hooks/useCountdown";
 import { useTestMode } from "../../../src/contexts/TestModeContext";
 import { colors, fontSize, spacing, borderRadius } from "../../../src/theme";
 import type {
@@ -41,6 +42,7 @@ import {
   calculateBracketScore,
   calculatePotentialBracketScore,
   calculateSurePickScore,
+  getTournamentStartDate,
 } from "@madness/shared";
 
 const ROUND_LABELS: Record<Round, string> = {
@@ -86,7 +88,15 @@ export default function BracketEditorScreen() {
   const [error, setError] = useState<string | null>(null);
   const [repickMode, setRepickMode] = useState(false);
 
-  const isLocked = tournament?.status !== "pre";
+  const lockDate = useMemo(
+    () => (tournament ? getTournamentStartDate(tournament.games) : null),
+    [tournament]
+  );
+
+  const isLocked = tournament?.status !== "pre" ||
+    (lockDate != null && Date.now() >= lockDate.getTime());
+
+  const { timeLeft, urgency } = useCountdown(!isLocked ? lockDate : null);
 
   // Default to current round when tournament data loads
   useEffect(() => {
@@ -742,6 +752,30 @@ export default function BracketEditorScreen() {
       {/* Footer */}
       {!isLocked && (
         <View style={styles.footer}>
+          {timeLeft && (
+            <View
+              style={[
+                styles.lockWarning,
+                urgency === "warning" && styles.lockWarningYellow,
+                urgency === "critical" && styles.lockWarningRed,
+              ]}
+            >
+              <Ionicons
+                name="time-outline"
+                size={14}
+                color={urgency === "critical" ? colors.error : urgency === "warning" ? colors.warning : colors.textSecondary}
+              />
+              <Text
+                style={[
+                  styles.lockWarningText,
+                  urgency === "warning" && { color: colors.warning },
+                  urgency === "critical" && { color: colors.error },
+                ]}
+              >
+                Brackets lock in {timeLeft}
+              </Text>
+            </View>
+          )}
           <Button
             title="Save Bracket"
             onPress={handleSubmit}
@@ -933,6 +967,20 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.lg,
     borderTopWidth: 1,
     borderTopColor: colors.border,
+  },
+  lockWarning: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
+    marginBottom: spacing.sm,
+  },
+  lockWarningYellow: {},
+  lockWarningRed: {},
+  lockWarningText: {
+    color: colors.textSecondary,
+    fontSize: fontSize.xs,
+    fontWeight: "600",
   },
   repickFooter: {
     flexDirection: "row",

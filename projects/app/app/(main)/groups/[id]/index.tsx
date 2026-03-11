@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   View,
   Text,
@@ -33,6 +33,8 @@ import type {
   Tournament,
 } from "@madness/shared";
 import { useTournament } from "../../../../src/hooks/useTournament";
+import { useCountdown } from "../../../../src/hooks/useCountdown";
+import { getTournamentStartDate } from "@madness/shared";
 import { WhatIfTab } from "../../../../src/components/WhatIfTab";
 
 type Tab = "leaderboard" | "brackets" | "odds" | "settings" | "whatif";
@@ -52,6 +54,16 @@ export default function GroupDetail() {
   const [creating, setCreating] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const { tournament } = useTournament();
+
+  const lockDate = useMemo(
+    () => (tournament ? getTournamentStartDate(tournament.games) : null),
+    [tournament]
+  );
+
+  const isLocked = tournament?.status !== "pre" ||
+    (lockDate != null && Date.now() >= lockDate.getTime());
+
+  const { timeLeft, urgency } = useCountdown(!isLocked ? lockDate : null);
 
   const isLeader = profile?.id === group?.leaderId;
 
@@ -261,6 +273,40 @@ export default function GroupDetail() {
         })}
       </View>
 
+      {/* Lock countdown banner */}
+      {!isLocked && timeLeft && (
+        <View
+          style={[
+            styles.countdownBanner,
+            urgency === "warning" && styles.countdownWarning,
+            urgency === "critical" && styles.countdownCritical,
+          ]}
+        >
+          <Ionicons
+            name="time-outline"
+            size={16}
+            color={urgency === "normal" ? colors.textSecondary : urgency === "warning" ? colors.warning : colors.error}
+          />
+          <Text
+            style={[
+              styles.countdownText,
+              urgency === "warning" && styles.countdownTextWarning,
+              urgency === "critical" && styles.countdownTextCritical,
+            ]}
+          >
+            Brackets lock in {timeLeft}
+          </Text>
+        </View>
+      )}
+      {isLocked && tournament?.status === "pre" && (
+        <View style={styles.countdownBanner}>
+          <Ionicons name="lock-closed-outline" size={16} color={colors.textMuted} />
+          <Text style={[styles.countdownText, { color: colors.textMuted }]}>
+            Brackets are locked
+          </Text>
+        </View>
+      )}
+
       {activeTab === "leaderboard" ? (
         <LeaderboardTab
           entries={entries}
@@ -288,9 +334,9 @@ export default function GroupDetail() {
         <BracketsTab
           myBrackets={myBrackets}
           creating={creating}
-          isLocked={tournament?.status !== "pre"}
+          isLocked={isLocked}
           entries={entries}
-          tournamentStarted={tournament?.status !== "pre"}
+          tournamentStarted={isLocked}
           refreshing={refreshing}
           onRefresh={onRefresh}
           onCreateBracket={handleCreateBracket}
@@ -658,6 +704,36 @@ const styles = StyleSheet.create({
     fontSize: fontSize.md,
     textAlign: "center",
     marginTop: spacing.xxl,
+  },
+
+  // Countdown banner
+  countdownBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.xs,
+    paddingVertical: spacing.xs,
+    marginHorizontal: spacing.md,
+    marginBottom: spacing.xs,
+    borderRadius: borderRadius.sm,
+    backgroundColor: colors.surface,
+  },
+  countdownWarning: {
+    backgroundColor: "rgba(245, 166, 35, 0.12)",
+  },
+  countdownCritical: {
+    backgroundColor: "rgba(233, 69, 96, 0.12)",
+  },
+  countdownText: {
+    color: colors.textSecondary,
+    fontSize: fontSize.sm,
+    fontWeight: "600",
+  },
+  countdownTextWarning: {
+    color: colors.warning,
+  },
+  countdownTextCritical: {
+    color: colors.error,
   },
 
   // Tab bar
