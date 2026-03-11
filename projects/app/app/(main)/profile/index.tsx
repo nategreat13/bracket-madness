@@ -15,6 +15,8 @@ export default function ProfileScreen() {
   const { profile, firebaseUser, refreshProfile } = useAuth();
   const { testMode, setTestMode } = useTestMode();
   const [editingName, setEditingName] = useState(false);
+  const [devTaps, setDevTaps] = useState(0);
+  const showDevTools = __DEV__ || devTaps >= 7;
 
   const handleSignOut = async () => {
     await signOut(firebaseAuth);
@@ -41,10 +43,12 @@ export default function ProfileScreen() {
           <Text style={styles.name}>{profile?.displayName || "User"}</Text>
           <Ionicons name="pencil" size={16} color={colors.textSecondary} style={{ marginLeft: spacing.xs }} />
         </TouchableOpacity>
-        <Text style={styles.email}>{firebaseUser?.email}</Text>
+        <Text style={styles.email} onPress={() => setDevTaps((n) => n + 1)}>
+          {firebaseUser?.email}
+        </Text>
       </View>
 
-      {__DEV__ && (
+      {showDevTools && (
         <View style={[styles.card, { marginTop: spacing.lg }]}>
           <Text style={styles.sectionTitle}>Dev Tools</Text>
           <ToggleRow
