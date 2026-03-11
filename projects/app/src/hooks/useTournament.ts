@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { ref, onValue } from "firebase/database";
 import { db } from "../firebase";
 import { useTestMode } from "../contexts/TestModeContext";
+import { useAuth } from "../hooks/useAuth";
+import { REVIEW_EMAIL, APP_STORE_TEST_PREFIX } from "@madness/shared";
 import type { Tournament } from "@madness/shared";
 
 export function useTournament() {
@@ -9,10 +11,17 @@ export function useTournament() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const { testMode } = useTestMode();
+  const { firebaseUser } = useAuth();
+
+  const isReviewAccount = firebaseUser?.email === REVIEW_EMAIL;
 
   useEffect(() => {
     setLoading(true);
-    const path = testMode ? "test/tournaments" : "tournaments";
+    const path = isReviewAccount
+      ? `${APP_STORE_TEST_PREFIX}/tournaments`
+      : testMode
+        ? "test/tournaments"
+        : "tournaments";
     const tournamentsRef = ref(db, path);
 
     const unsubscribe = onValue(
@@ -40,7 +49,7 @@ export function useTournament() {
     );
 
     return unsubscribe;
-  }, [testMode]);
+  }, [testMode, isReviewAccount]);
 
   return { tournament, loading, error };
 }

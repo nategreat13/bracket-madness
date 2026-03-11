@@ -10,12 +10,15 @@ export const db = getDatabase();
 export const auth = getAuth();
 
 /**
- * Returns a Firebase ref, prefixing the path with `test/` when testMode is true.
+ * Returns a Firebase ref, prefixing the path when testMode is set.
+ * - `true` → prefix with `test/`
+ * - string (e.g. `"app-store-test"`) → prefix with that string
  * Paths starting with `users/` are never prefixed (user profiles are global).
  */
-export function dbRef(path: string, testMode?: boolean) {
+export function dbRef(path: string, testMode?: boolean | string) {
   if (testMode && !path.startsWith("users/")) {
-    return db.ref(`test/${path}`);
+    const prefix = typeof testMode === "string" ? testMode : "test";
+    return db.ref(`${prefix}/${path}`);
   }
   return db.ref(path);
 }

@@ -6,7 +6,7 @@ declare global {
     interface Request {
       uid?: string;
       authEmail?: string;
-      testMode?: boolean;
+      testMode?: boolean | string;
     }
   }
 }
@@ -32,7 +32,12 @@ export async function authenticate(
     const decoded = await auth.verifyIdToken(idToken);
     req.uid = decoded.uid;
     req.authEmail = decoded.email;
-    req.testMode = req.headers["x-test-mode"] === "true";
+    const testHeader = req.headers["x-test-mode"];
+    if (testHeader === "true") {
+      req.testMode = true;
+    } else if (typeof testHeader === "string" && testHeader) {
+      req.testMode = testHeader;
+    }
     next();
   } catch {
     res.status(401).json({ error: "Invalid or expired token" });

@@ -126,12 +126,42 @@ function resolveRegionNames(games: BdlGame[]): Record<string, string> {
   return regionNames;
 }
 
+function parseArgs() {
+  const args = process.argv.slice(2);
+  let season = 2024;
+  let prefix: string | null = null;
+  let pre = false;
+
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === "--prefix" && args[i + 1]) {
+      prefix = args[i + 1];
+      i++;
+    } else if (args[i] === "--pre") {
+      pre = true;
+    } else if (!args[i].startsWith("--")) {
+      season = parseInt(args[i], 10);
+    }
+  }
+
+  return { season, prefix, pre };
+}
+
 async function main() {
-  const season = parseInt(process.argv[2] || "2024", 10);
+  const { season, prefix, pre } = parseArgs();
   console.log(`Fetching bracket for season ${season}...`);
+  if (prefix) console.log(`Using RTDB prefix: ${prefix}/`);
+  if (pre) console.log(`Stripping results — forcing tournament to "pre" status with future dates`);
 
   const bdlGames = await fetchBracket(season);
   console.log(`Got ${bdlGames.length} games`);
+
+  // When --pre, compute an offset to shift all game dates into the future
+  let dateOffsetMs = 0;
+  if (pre && bdlGames.length > 0) {
+    const earliest = Math.min(...bdlGames.map((g) => new Date(g.date).getTime()));
+    const sevenDaysFromNow = Date.now() + 7 * 24 * 60 * 60 * 1000;
+    dateOffsetMs = sevenDaysFromNow - earliest;
+  }
 
   if (bdlGames.length === 0) {
     console.error("No games found for this season. Try a different year.");
@@ -186,8 +216,10 @@ async function main() {
     const awayTeamId = `team_${g.away_team.id}`;
 
     let winnerId: string | null = null;
-    if (g.home_team.winner === true) winnerId = homeTeamId;
-    else if (g.away_team.winner === true) winnerId = awayTeamId;
+    if (!pre) {
+      if (g.home_team.winner === true) winnerId = homeTeamId;
+      else if (g.away_team.winner === true) winnerId = awayTeamId;
+    }
 
     gamesMap[gameId] = {
       id: gameId,
@@ -197,20 +229,25 @@ async function main() {
       topTeamId: homeTeamId,
       bottomTeamId: awayTeamId,
       winnerId,
-      topScore: g.home_team.score,
-      bottomScore: g.away_team.score,
+      topScore: pre ? null : g.home_team.score,
+      bottomScore: pre ? null : g.away_team.score,
       gameIndex: g.bracket_location,
-      date: g.date,
+      date: pre ? new Date(new Date(g.date).getTime() + dateOffsetMs).toISOString() : g.date,
       location: g.location,
-      status: g.status,
-      statusDetail: g.status_detail,
+      status: pre ? "pre" : g.status,
+      statusDetail: pre ? "" : g.status_detail,
     };
   }
 
   // Determine tournament status
-  const allPost = bdlGames.every((g) => g.status === "post");
-  const anyInProgress = bdlGames.some((g) => g.status === "in");
-  const tournamentStatus = allPost ? "complete" : anyInProgress ? "active" : "pre";
+  let tournamentStatus: string;
+  if (pre) {
+    tournamentStatus = "pre";
+  } else {
+    const allPost = bdlGames.every((g) => g.status === "post");
+    const anyInProgress = bdlGames.some((g) => g.status === "in");
+    tournamentStatus = allPost ? "complete" : anyInProgress ? "active" : "pre";
+  }
 
   const tournament = {
     id: `tournament_${season}`,
@@ -226,8 +263,11 @@ async function main() {
   );
 
   // Write to Firebase
-  await db.ref(`tournaments/tournament_${season}`).set(tournament);
-  console.log("Done! Tournament seeded to Firebase RTDB.");
+  const dbPath = prefix
+    ? `${prefix}/tournaments/tournament_${season}`
+    : `tournaments/tournament_${season}`;
+  await db.ref(dbPath).set(tournament);
+  console.log(`Done! Tournament seeded to Firebase RTDB at ${dbPath}.`);
 
   process.exit(0);
 }

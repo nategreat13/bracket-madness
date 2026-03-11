@@ -73,6 +73,14 @@
     "teams": {
       ".read": "auth !== null",
       ".write": false
+    },
+    "app-store-test": {
+      ".read": "auth !== null",
+      ".write": false
+    },
+    "test": {
+      ".read": "auth !== null",
+      ".write": false
     }
   }
 }

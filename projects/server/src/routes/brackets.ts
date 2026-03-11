@@ -3,7 +3,7 @@ import { authenticate, AuthenticatedRequest } from "../middleware/authenticate";
 import { db, dbRef } from "../firebase";
 import { getTournamentStartDate } from "@madness/shared";
 
-async function isTournamentLocked(groupId: string, testMode?: boolean): Promise<boolean> {
+async function isTournamentLocked(groupId: string, testMode?: boolean | string): Promise<boolean> {
   const groupSnap = await dbRef(`groups/${groupId}`, testMode).get();
   if (!groupSnap.exists()) return false;
   const group = groupSnap.val();
