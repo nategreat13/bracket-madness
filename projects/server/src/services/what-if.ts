@@ -226,7 +226,6 @@ export function computeProbabilities(
     probFirst: (firstCount.get(b.bracketId) ?? 0) / totalScenarios,
     probSecond: (secondCount.get(b.bracketId) ?? 0) / totalScenarios,
     probThird: (thirdCount.get(b.bracketId) ?? 0) / totalScenarios,
-    probTop3: (thirdCount.get(b.bracketId) ?? 0) / totalScenarios,
   }));
 
   return {

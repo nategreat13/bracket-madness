@@ -8,7 +8,6 @@ export interface BracketProbability {
   probFirst: number;
   probSecond: number;
   probThird: number;
-  probTop3: number;
 }
 
 export interface WhatIfProbabilityResponse {
