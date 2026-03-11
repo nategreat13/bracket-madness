@@ -4,6 +4,7 @@ import { authRouter } from "./routes/auth";
 import { groupsRouter } from "./routes/groups";
 import { standaloneBracketsRouter } from "./routes/brackets";
 import { tournamentRouter } from "./routes/tournament";
+import { authenticate } from "./middleware/authenticate";
 import { pushLog, getLogs } from "./services/log-buffer";
 
 const app = express();
@@ -29,7 +30,7 @@ app.get("/health", (_req, res) => {
   res.json({ status: "ok" });
 });
 
-app.get("/diagnostics/logs", (_req, res) => {
+app.get("/diagnostics/logs", authenticate, (_req, res) => {
   res.json(getLogs());
 });
 

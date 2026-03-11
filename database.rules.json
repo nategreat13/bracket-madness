@@ -14,32 +14,65 @@
     },
     "groupMembers": {
       "$groupId": {
-        ".read": "auth !== null && data.child(auth.uid).exists()"
+        ".read": "auth !== null && data.child(auth.uid).exists()",
+        ".write": false
       }
     },
     "userGroups": {
       "$uid": {
-        ".read": "auth !== null && auth.uid === $uid"
+        ".read": "auth !== null && auth.uid === $uid",
+        ".write": false
       }
     },
     "brackets": {
+      "$userId": {
+        ".read": "auth !== null && $userId === 'user_' + auth.uid",
+        ".write": false
+      }
+    },
+    "groupBrackets": {
       "$groupId": {
-        "$uid": {
-          ".read": "auth !== null && root.child('groupMembers').child($groupId).child(auth.uid).exists()",
-          ".write": false
-        }
+        ".read": "auth !== null && root.child('groupMembers').child($groupId).child(auth.uid).exists()",
+        ".write": false
+      }
+    },
+    "surePicks": {
+      "$groupId": {
+        ".read": "auth !== null && root.child('groupMembers').child($groupId).child(auth.uid).exists()",
+        ".write": false
+      }
+    },
+    "repicks": {
+      "$groupId": {
+        ".read": "auth !== null && root.child('groupMembers').child($groupId).child(auth.uid).exists()",
+        ".write": false
       }
     },
     "scores": {
       "$groupId": {
-        ".read": "auth !== null && root.child('groupMembers').child($groupId).child(auth.uid).exists()"
+        ".read": "auth !== null && root.child('groupMembers').child($groupId).child(auth.uid).exists()",
+        ".write": false
+      }
+    },
+    "propBets": {
+      "$groupId": {
+        ".read": "auth !== null && root.child('groupMembers').child($groupId).child(auth.uid).exists()",
+        ".write": false
+      }
+    },
+    "propPicks": {
+      "$groupId": {
+        ".read": "auth !== null && root.child('groupMembers').child($groupId).child(auth.uid).exists()",
+        ".write": false
       }
     },
     "tournaments": {
-      ".read": "auth !== null"
+      ".read": "auth !== null",
+      ".write": false
     },
     "teams": {
-      ".read": "auth !== null"
+      ".read": "auth !== null",
+      ".write": false
     }
   }
 }
