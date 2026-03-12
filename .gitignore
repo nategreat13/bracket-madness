@@ -8,3 +8,5 @@ service-account.json
 play-service-account.json
 .claude/
 .cache/
+credentials.json
+*.jks
