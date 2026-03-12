@@ -65,7 +65,7 @@ export default function ProfileScreen() {
       )}
 
       <Button
-        title="Sign Out"
+        title="Log Out"
         onPress={handleSignOut}
         variant="outline"
         style={{ marginTop: spacing.xl }}
