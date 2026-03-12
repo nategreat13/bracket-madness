@@ -29,6 +29,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!user) {
         setProfile(null);
         setIsLoading(false);
+      } else {
+        setIsLoading(true);
       }
     });
     return unsubscribe;
