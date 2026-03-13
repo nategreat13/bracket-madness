@@ -9,6 +9,7 @@ import {
 } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { apiGet, apiPut } from "../../../../src/services/api";
+import { logger } from "../../../../src/services/logger";
 import { Button } from "../../../../src/components/Button";
 import { SectionCard } from "../../../../src/components/SectionCard";
 import { ToggleRow } from "../../../../src/components/ToggleRow";
@@ -50,25 +51,33 @@ export default function GroupSettings() {
   );
   const [maxBracketsPerUser, setMaxBracketsPerUser] = useState(1);
 
+  const [loadError, setLoadError] = useState<string | null>(null);
+
   useEffect(() => {
     if (!id) return;
-    apiGet<GetGroupResponse>(`/groups/${id}`).then(({ group }) => {
-      const hasMatrix =
-        group.scoringMatrix && Object.keys(group.scoringMatrix).length > 0;
-      setScoringMatrix(hasMatrix ? group.scoringMatrix : buildScoringMatrix("basic"));
-      setSurePickConfig(
-        group.surePickConfig.sureLoserCount > 0
-          ? group.surePickConfig
-          : DEFAULT_SURE_PICK_CONFIG
-      );
-      setRepickConfig(
-        group.repickConfig.repickCount > 0
-          ? group.repickConfig
-          : DEFAULT_REPICK_CONFIG
-      );
-      setMaxBracketsPerUser(group.maxBracketsPerUser || 1);
-      setLoading(false);
-    });
+    apiGet<GetGroupResponse>(`/groups/${id}`)
+      .then(({ group }) => {
+        const hasMatrix =
+          group.scoringMatrix && Object.keys(group.scoringMatrix).length > 0;
+        setScoringMatrix(hasMatrix ? group.scoringMatrix : buildScoringMatrix("basic"));
+        setSurePickConfig(
+          group.surePickConfig.sureLoserCount > 0
+            ? group.surePickConfig
+            : DEFAULT_SURE_PICK_CONFIG
+        );
+        setRepickConfig(
+          group.repickConfig.repickCount > 0
+            ? group.repickConfig
+            : DEFAULT_REPICK_CONFIG
+        );
+        setMaxBracketsPerUser(group.maxBracketsPerUser || 1);
+        setLoading(false);
+      })
+      .catch((e) => {
+        logger.error("GroupSettings", "Failed to load group settings", e);
+        setLoadError(e instanceof Error ? e.message : "Failed to load settings");
+        setLoading(false);
+      });
   }, [id]);
 
   const [editingCell, setEditingCell] = useState<{
@@ -102,6 +111,35 @@ export default function GroupSettings() {
   };
 
   const handleSave = async () => {
+    // Validate scoring matrix — all values must be non-negative numbers
+    for (const seed of SEEDS) {
+      for (const round of ROUNDS) {
+        const val = scoringMatrix[seed]?.[round];
+        if (val === undefined || val === null || isNaN(val) || val < 0) {
+          Alert.alert("Invalid Settings", `Scoring value for seed ${seed} / ${ROUND_LABELS[round]} must be a non-negative number.`);
+          return;
+        }
+      }
+    }
+
+    // Validate sure pick config
+    if (surePickConfig.sureLosersEnabled) {
+      if (surePickConfig.sureLoserCount < 1 || surePickConfig.sureLoserCount > 16) {
+        Alert.alert("Invalid Settings", "Sure loser count must be between 1 and 16.");
+        return;
+      }
+      if (surePickConfig.sureLoserPenalty === 0) {
+        Alert.alert("Invalid Settings", "Sure loser penalty must be greater than 0 when enabled.");
+        return;
+      }
+    }
+
+    // Validate repick config
+    if (repickConfig.enabled && (repickConfig.repickCount < 1 || repickConfig.repickCount > 16)) {
+      Alert.alert("Invalid Settings", "Repick count must be between 1 and 16.");
+      return;
+    }
+
     setSaving(true);
     try {
       await apiPut(`/groups/${id}`, {
@@ -112,6 +150,7 @@ export default function GroupSettings() {
       });
       router.back();
     } catch (e: any) {
+      logger.error("GroupSettings", "Failed to save settings", e);
       Alert.alert("Error", e.message || "Failed to save settings");
     } finally {
       setSaving(false);
@@ -122,6 +161,14 @@ export default function GroupSettings() {
     return (
       <View style={styles.container}>
         <Text style={styles.loadingText}>Loading settings...</Text>
+      </View>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <View style={[styles.container, { justifyContent: "center", alignItems: "center" }]}>
+        <Text style={[styles.loadingText, { color: colors.error }]}>{loadError}</Text>
       </View>
     );
   }
@@ -207,7 +254,7 @@ export default function GroupSettings() {
               max={16}
             />
             <NumberStepper
-              label="Penalty"
+              label="Penalty per win"
               value={Math.abs(surePickConfig.sureLoserPenalty)}
               onValueChange={(val) =>
                 setSurePickConfig((prev) => ({
@@ -218,6 +265,9 @@ export default function GroupSettings() {
               min={0}
               max={50}
             />
+            <Text style={{ color: colors.textMuted, fontSize: fontSize.xs, marginTop: spacing.xs }}>
+              Penalty applies each time a sure loser wins a game
+            </Text>
           </View>
         )}
       </SectionCard>

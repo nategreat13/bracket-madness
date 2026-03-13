@@ -5,6 +5,8 @@ import { View } from "react-native";
 import { AuthProvider, useAuth } from "../src/contexts/AuthContext";
 import { GroupProvider } from "../src/contexts/GroupContext";
 import { TestModeProvider } from "../src/contexts/TestModeContext";
+import { ErrorBoundary } from "../src/components/ErrorBoundary";
+import { logger } from "../src/services/logger";
 import { colors } from "../src/theme";
 
 function AuthGate() {
@@ -36,18 +38,20 @@ export default function RootLayout() {
       .then(({ isAvailable }) => {
         if (isAvailable) return Updates.fetchUpdateAsync();
       })
-      .catch(() => {});
+      .catch((e) => logger.warn("RootLayout", "OTA update check failed", e));
   }, []);
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <TestModeProvider>
-        <AuthProvider>
-          <GroupProvider>
-            <AuthGate />
-          </GroupProvider>
-        </AuthProvider>
-      </TestModeProvider>
-    </View>
+    <ErrorBoundary>
+      <View style={{ flex: 1, backgroundColor: colors.bg }}>
+        <TestModeProvider>
+          <AuthProvider>
+            <GroupProvider>
+              <AuthGate />
+            </GroupProvider>
+          </AuthProvider>
+        </TestModeProvider>
+      </View>
+    </ErrorBoundary>
   );
 }

@@ -1,9 +1,10 @@
-import React, { useState } from "react";
-import { View, Text, StyleSheet, TouchableOpacity, Alert } from "react-native";
+import React, { useState, useCallback } from "react";
+import { View, Text, StyleSheet, TouchableOpacity, Alert, ScrollView, Share } from "react-native";
 import { signOut } from "firebase/auth";
 import { Ionicons } from "@expo/vector-icons";
 import { firebaseAuth } from "../../../src/firebase";
 import { apiPut } from "../../../src/services/api";
+import { logger } from "../../../src/services/logger";
 import { useAuth } from "../../../src/contexts/AuthContext";
 import { useTestMode } from "../../../src/contexts/TestModeContext";
 import { Button } from "../../../src/components/Button";
@@ -16,7 +17,21 @@ export default function ProfileScreen() {
   const { testMode, setTestMode } = useTestMode();
   const [editingName, setEditingName] = useState(false);
   const [devTaps, setDevTaps] = useState(0);
+  const [logEntries, setLogEntries] = useState<import("../../../src/services/logger").LogEntry[]>([]);
+  const [showLogs, setShowLogs] = useState(false);
   const showDevTools = __DEV__ || devTaps >= 7;
+
+  const handleShowLogs = useCallback(async () => {
+    const entries = await logger.getLogs();
+    setLogEntries(entries);
+    setShowLogs(true);
+  }, []);
+
+  const handleShareLogs = useCallback(async () => {
+    const entries = await logger.getLogs();
+    const text = entries.map(e => `[${e.timestamp}] ${e.level.toUpperCase()} [${e.context}] ${e.message}${e.details ? `\n  ${e.details}` : ""}`).join("\n");
+    Share.share({ message: text || "No logs" });
+  }, []);
 
   const handleSignOut = async () => {
     await signOut(firebaseAuth);
@@ -32,6 +47,7 @@ export default function ProfileScreen() {
       await apiPut("/auth/profile", { displayName: newName });
       await refreshProfile();
     } catch (e: any) {
+      logger.error("Profile", "Failed to update name", e);
       Alert.alert("Error", e.message || "Failed to update name");
     }
   };
@@ -60,6 +76,55 @@ export default function ProfileScreen() {
             <Text style={styles.hint}>
               Reading tournament data from test/ path
             </Text>
+          )}
+          <View style={{ flexDirection: "row", gap: spacing.sm, marginTop: spacing.md, alignSelf: "stretch" }}>
+            <TouchableOpacity
+              style={styles.devButton}
+              onPress={handleShowLogs}
+            >
+              <Text style={styles.devButtonText}>View Logs</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.devButton}
+              onPress={handleShareLogs}
+            >
+              <Text style={styles.devButtonText}>Share Logs</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.devButton}
+              onPress={() => {
+                logger.clearLogs();
+                setLogEntries([]);
+                Alert.alert("Cleared", "Logs cleared");
+              }}
+            >
+              <Text style={[styles.devButtonText, { color: colors.error }]}>Clear</Text>
+            </TouchableOpacity>
+          </View>
+          {showLogs && (
+            <ScrollView style={styles.logContainer}>
+              {logEntries.length === 0 ? (
+                <Text style={styles.hint}>No logs</Text>
+              ) : (
+                logEntries.slice().reverse().map((entry, i) => (
+                  <View key={i} style={styles.logEntry}>
+                    <Text style={[
+                      styles.logLevel,
+                      entry.level === "error" && { color: colors.error },
+                      entry.level === "warn" && { color: colors.warning },
+                    ]}>
+                      {entry.level.toUpperCase()}
+                    </Text>
+                    <Text style={styles.logText} numberOfLines={3}>
+                      [{entry.context}] {entry.message}
+                    </Text>
+                    <Text style={styles.logTime}>
+                      {new Date(entry.timestamp).toLocaleTimeString()}
+                    </Text>
+                  </View>
+                ))
+              )}
+            </ScrollView>
           )}
         </View>
       )}
@@ -126,5 +191,45 @@ const styles = StyleSheet.create({
     fontSize: fontSize.xs,
     marginTop: spacing.xs,
     alignSelf: "flex-start",
+  },
+  devButton: {
+    flex: 1,
+    backgroundColor: colors.surfaceLight,
+    paddingVertical: spacing.sm,
+    borderRadius: borderRadius.sm,
+    alignItems: "center",
+  },
+  devButtonText: {
+    color: colors.text,
+    fontSize: fontSize.xs,
+    fontWeight: "600",
+  },
+  logContainer: {
+    marginTop: spacing.sm,
+    maxHeight: 300,
+    alignSelf: "stretch",
+  },
+  logEntry: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    paddingVertical: spacing.xs,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+    gap: spacing.xs,
+  },
+  logLevel: {
+    color: colors.textSecondary,
+    fontSize: 10,
+    fontWeight: "700",
+    width: 36,
+  },
+  logText: {
+    color: colors.textSecondary,
+    fontSize: 10,
+    flex: 1,
+  },
+  logTime: {
+    color: colors.textMuted,
+    fontSize: 10,
   },
 });

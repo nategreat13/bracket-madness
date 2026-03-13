@@ -7,7 +7,7 @@ import { colors, fontSize, spacing, borderRadius } from "../../../src/theme";
 import type { Group } from "@madness/shared";
 
 export default function GroupsList() {
-  const { groups, isLoading, refreshGroups } = useGroup();
+  const { groups, isLoading, error: groupsError, refreshGroups } = useGroup();
   const router = useRouter();
   const [refreshing, setRefreshing] = useState(false);
 
@@ -41,7 +41,21 @@ export default function GroupsList() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
         ListEmptyComponent={
           !isLoading ? (
-            <Text style={styles.empty}>No groups yet. Create or join one!</Text>
+            groupsError ? (
+              <View style={{ alignItems: "center", marginTop: spacing.xxl }}>
+                <Text style={[styles.empty, { color: colors.error, marginTop: 0 }]}>
+                  {groupsError}
+                </Text>
+                <TouchableOpacity
+                  style={{ marginTop: spacing.md, backgroundColor: colors.surfaceLight, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, borderRadius: borderRadius.md }}
+                  onPress={refreshGroups}
+                >
+                  <Text style={{ color: colors.text, fontSize: fontSize.md, fontWeight: "600" }}>Retry</Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <Text style={styles.empty}>No groups yet. Create or join one!</Text>
+            )
           ) : null
         }
       />

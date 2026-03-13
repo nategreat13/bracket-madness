@@ -15,6 +15,7 @@ import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import { useFocusEffect } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 import { apiGet, apiPost, apiDelete } from "../../../../src/services/api";
+import { logger } from "../../../../src/services/logger";
 import { useAuth } from "../../../../src/contexts/AuthContext";
 import { useGroup } from "../../../../src/contexts/GroupContext";
 import { Button } from "../../../../src/components/Button";
@@ -53,6 +54,7 @@ export default function GroupDetail() {
   const [allBrackets, setAllBrackets] = useState<UserBracket[]>([]);
   const [creating, setCreating] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [fetchError, setFetchError] = useState<string | null>(null);
   const { tournament } = useTournament();
 
   const lockDate = useMemo(
@@ -69,15 +71,22 @@ export default function GroupDetail() {
 
   const fetchData = useCallback(async () => {
     if (!id) return;
+    setFetchError(null);
     try {
       const [{ group: g }, { entries: e }, { brackets }, { brackets: all }] = await Promise.all([
         apiGet<GetGroupResponse>(`/groups/${id}`),
         apiGet<LeaderboardResponse>(`/groups/${id}/leaderboard`).catch(
-          () => ({ entries: [] as LeaderboardEntry[] })
+          (err) => {
+            logger.warn("GroupDetail", "Leaderboard fetch failed", err);
+            return { entries: [] as LeaderboardEntry[] };
+          }
         ),
         apiGet<GetUserBracketsResponse>(`/groups/${id}/bracket`),
         apiGet<GetAllBracketsResponse>(`/groups/${id}/brackets`).catch(
-          () => ({ brackets: [] as UserBracket[] })
+          (err) => {
+            logger.warn("GroupDetail", "All brackets fetch failed", err);
+            return { brackets: [] as UserBracket[] };
+          }
         ),
       ]);
       setGroup(g);
@@ -85,8 +94,9 @@ export default function GroupDetail() {
       setMyBrackets(brackets);
       setAllBrackets(all);
       navigation.setOptions({ title: g.name });
-    } catch {
-      // ignore
+    } catch (e) {
+      logger.error("GroupDetail", "Failed to load group data", e);
+      setFetchError(e instanceof Error ? e.message : "Failed to load group");
     }
   }, [id]);
 
@@ -118,6 +128,7 @@ export default function GroupDetail() {
               await refreshGroups();
               router.back();
             } catch (e: any) {
+              logger.error("GroupDetail", "Failed to delete group", e);
               Alert.alert("Error", e.message || "Failed to delete group");
             }
           },
@@ -179,6 +190,7 @@ export default function GroupDetail() {
         params: { bracketId: assigned.id },
       });
     } catch (e: any) {
+      logger.error("GroupDetail", "Failed to create bracket", e);
       Alert.alert("Error", e.message || "Failed to create bracket");
     } finally {
       setCreating(false);
@@ -216,6 +228,7 @@ export default function GroupDetail() {
               await refreshGroups();
               router.back();
             } catch (e: any) {
+              logger.error("GroupDetail", "Failed to leave group", e);
               Alert.alert("Error", e.message || "Failed to leave group");
             }
           },
@@ -229,9 +242,26 @@ export default function GroupDetail() {
       await apiPost(`/groups/${id}/brackets/remove`, { bracketId });
       setMyBrackets((prev) => prev.filter((b) => b.id !== bracketId));
     } catch (e: any) {
+      logger.error("GroupDetail", "Failed to remove bracket", e);
       Alert.alert("Error", e.message || "Failed to remove bracket");
     }
   };
+
+  if (fetchError) {
+    return (
+      <View style={[styles.container, styles.centered]}>
+        <Text style={[styles.emptyHint, { color: colors.error, fontStyle: "normal" }]}>
+          {fetchError}
+        </Text>
+        <TouchableOpacity
+          style={{ marginTop: spacing.md, backgroundColor: colors.surfaceLight, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, borderRadius: borderRadius.md }}
+          onPress={fetchData}
+        >
+          <Text style={{ color: colors.text, fontSize: fontSize.md, fontWeight: "600" }}>Retry</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  }
 
   if (!group) {
     return (
@@ -576,9 +606,12 @@ function SettingsTab({
               <Text style={styles.settingValue}>{sp.sureLoserCount}</Text>
             </View>
             <View style={styles.settingRow}>
-              <Text style={styles.settingLabel}>Penalty</Text>
-              <Text style={styles.settingValue}>{sp.sureLoserPenalty}</Text>
+              <Text style={styles.settingLabel}>Penalty per win</Text>
+              <Text style={styles.settingValue}>{Math.abs(sp.sureLoserPenalty)} pts</Text>
             </View>
+            <Text style={{ color: colors.textMuted, fontSize: fontSize.xs, marginTop: spacing.xs }}>
+              Penalty stacks — if your sure loser wins 3 games, you lose {Math.abs(sp.sureLoserPenalty) * 3} pts
+            </Text>
           </>
         )}
       </SectionCard>

@@ -14,6 +14,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useGroup } from "../../../src/contexts/GroupContext";
 import { useTournament } from "../../../src/hooks/useTournament";
 import { apiGet, apiPut, apiDelete } from "../../../src/services/api";
+import { logger } from "../../../src/services/logger";
 import { TextInputModal } from "../../../src/components/TextInputModal";
 import { colors, fontSize, spacing, borderRadius } from "../../../src/theme";
 import type { GetUserBracketsResponse, UserBracket } from "@madness/shared";
@@ -31,6 +32,7 @@ export default function BracketListScreen() {
 
   const [brackets, setBrackets] = useState<UserBracket[]>([]);
   const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [renameTarget, setRenameTarget] = useState<UserBracket | null>(null);
 
@@ -39,11 +41,13 @@ export default function BracketListScreen() {
 
   const fetchBrackets = useCallback(async () => {
     setLoading(true);
+    setFetchError(null);
     try {
       const { brackets: b } = await apiGet<GetUserBracketsResponse>("/brackets");
       setBrackets(b);
-    } catch {
-      // ignore
+    } catch (e) {
+      logger.error("BracketList", "Failed to fetch brackets", e);
+      setFetchError(e instanceof Error ? e.message : "Failed to load brackets");
     } finally {
       setLoading(false);
     }
@@ -111,6 +115,20 @@ export default function BracketListScreen() {
     return (
       <View style={styles.centered}>
         <Text style={styles.emptyText}>Loading brackets...</Text>
+      </View>
+    );
+  }
+
+  if (fetchError) {
+    return (
+      <View style={styles.centered}>
+        <Text style={[styles.emptyText, { color: colors.error }]}>{fetchError}</Text>
+        <TouchableOpacity
+          style={{ marginTop: spacing.md, backgroundColor: colors.surfaceLight, paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, borderRadius: borderRadius.md }}
+          onPress={fetchBrackets}
+        >
+          <Text style={{ color: colors.text, fontSize: fontSize.md, fontWeight: "600" }}>Retry</Text>
+        </TouchableOpacity>
       </View>
     );
   }

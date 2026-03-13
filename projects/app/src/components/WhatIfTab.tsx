@@ -21,6 +21,7 @@ import { useWhatIfSimulator, type BracketEntry } from "../hooks/useWhatIfSimulat
 import { Button } from "./Button";
 import { SectionCard } from "./SectionCard";
 import { apiPost } from "../services/api";
+import { logger } from "../services/logger";
 import type { Round } from "@madness/shared";
 
 function pct(value: number): string {
@@ -83,6 +84,7 @@ export function WhatIfTab({
   const [selectedRound, setSelectedRound] = useState<Round>(roundsWithGames[0] || "R64");
   const [probData, setProbData] = useState<WhatIfProbabilityResponse | null>(null);
   const [probLoading, setProbLoading] = useState(true);
+  const [probError, setProbError] = useState<string | null>(null);
   const [showLeaderboard, setShowLeaderboard] = useState(true);
 
   const roundGames = remainingByRound[selectedRound] || [];
@@ -90,12 +92,16 @@ export function WhatIfTab({
   // Auto-fetch probabilities whenever what-if picks change
   const fetchProbabilities = useCallback(() => {
     setProbLoading(true);
+    setProbError(null);
     apiPost<WhatIfProbabilityResponse>(
       `/groups/${group.id}/probabilities`,
       { whatIfPicks }
     )
       .then(setProbData)
-      .catch(() => {})
+      .catch((e) => {
+        logger.error("WhatIfTab", "Failed to fetch probabilities", e);
+        setProbError(e instanceof Error ? e.message : "Failed to load probabilities");
+      })
       .finally(() => setProbLoading(false));
   }, [group.id, whatIfPicks]);
 
@@ -172,6 +178,8 @@ export function WhatIfTab({
                   </>
                 ) : probLoading ? (
                   <ActivityIndicator size="small" color={colors.textMuted} style={{ width: 132 }} />
+                ) : probError ? (
+                  <Text style={[styles.probCol, { color: colors.error }]}>--</Text>
                 ) : null}
               </View>
             );

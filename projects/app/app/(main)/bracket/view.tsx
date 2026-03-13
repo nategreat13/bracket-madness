@@ -9,6 +9,7 @@ import {
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { apiGet } from "../../../src/services/api";
+import { logger } from "../../../src/services/logger";
 import { GameCard } from "../../../src/components/GameCard";
 import {
   ROUND_ORDER,
@@ -88,6 +89,7 @@ export default function BracketViewScreen() {
         setScoringMatrix(group.scoringMatrix);
         setSurePickConfig(group.surePickConfig);
       } catch (e: any) {
+        logger.error("BracketView", "Failed to load bracket", e);
         setError(e.message || "Failed to load bracket");
       } finally {
         setLoading(false);

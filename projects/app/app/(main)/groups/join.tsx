@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { View, Text, StyleSheet } from "react-native";
 import { useRouter } from "expo-router";
 import { apiPost } from "../../../src/services/api";
+import { logger } from "../../../src/services/logger";
 import { useGroup } from "../../../src/contexts/GroupContext";
 import { Button } from "../../../src/components/Button";
 import { Input } from "../../../src/components/Input";
@@ -31,6 +32,7 @@ export default function JoinGroup() {
       await refreshGroups();
       router.back();
     } catch (e: any) {
+      logger.error("JoinGroup", "Failed to join group", e);
       setError(e.message || "Invalid invite code");
     } finally {
       setLoading(false);

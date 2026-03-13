@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useState, useCallback } fr
 import { onAuthStateChanged, User as FirebaseUser } from "firebase/auth";
 import { firebaseAuth } from "../firebase";
 import { apiGet } from "../services/api";
+import { logger } from "../services/logger";
 import type { User } from "@madness/shared";
 
 interface AuthState {
@@ -44,7 +45,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       const { user } = await apiGet<{ user: User }>("/auth/profile");
       setProfile(user);
-    } catch {
+    } catch (e) {
+      logger.error("AuthContext", "Failed to fetch profile", e);
       setProfile(null);
     }
   }, []);

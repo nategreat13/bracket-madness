@@ -1,17 +1,22 @@
 import { useState, useCallback } from "react";
 import { apiGet, apiPost } from "../services/api";
+import { logger } from "../services/logger";
 import type { UserBracket, BracketPick, GetUserBracketsResponse } from "@madness/shared";
 
 export function useBracket(groupId: string) {
   const [brackets, setBrackets] = useState<UserBracket[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const fetchBrackets = useCallback(async () => {
     setIsLoading(true);
+    setError(null);
     try {
       const { brackets: b } = await apiGet<GetUserBracketsResponse>(`/groups/${groupId}/bracket`);
       setBrackets(b);
-    } catch {
+    } catch (e) {
+      logger.error("useBracket", `Failed to fetch brackets for group ${groupId}`, e);
+      setError(e instanceof Error ? e.message : "Failed to load brackets");
       setBrackets([]);
     } finally {
       setIsLoading(false);
@@ -39,5 +44,5 @@ export function useBracket(groupId: string) {
     return b;
   }, [groupId]);
 
-  return { brackets, isLoading, fetchBrackets, submitBracket };
+  return { brackets, isLoading, error, fetchBrackets, submitBracket };
 }

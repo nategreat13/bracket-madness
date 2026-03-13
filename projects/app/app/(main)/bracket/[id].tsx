@@ -10,6 +10,7 @@ import {
 import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { apiGet, apiPost, apiPut } from "../../../src/services/api";
+import { logger } from "../../../src/services/logger";
 import { GameCard } from "../../../src/components/GameCard";
 import { SurePickCard } from "../../../src/components/SurePickCard";
 import { Button } from "../../../src/components/Button";
@@ -198,6 +199,7 @@ export default function BracketEditorScreen() {
         setScoringMatrix(null);
       }
     } catch (e: any) {
+      logger.error("BracketEditor", "Failed to load bracket data", e);
       setError(e.message || "Could not load bracket data");
     } finally {
       setLoading(false);
@@ -317,15 +319,23 @@ export default function BracketEditorScreen() {
     return eliminated;
   }, [tournament]);
 
+  // Use saved bracket data for score display — not the in-progress editing state
+  const savedPicks = useMemo(() => {
+    if (!bracket) return {};
+    return { ...(bracket.picks || {}), ...(bracket.repicks || {}) };
+  }, [bracket]);
+
   const scores = useMemo(() => {
     if (!isLocked || !tournament || !scoringMatrix || !surePickConfig) return null;
-    const bracketScore = calculateBracketScore(picks, tournament.games, tournament.teams, scoringMatrix);
-    const surePickScore = calculateSurePickScore(sureLosers, tournament.games, surePickConfig);
+    const scorePicks = repickMode ? savedPicks : picks;
+    const bracketScore = calculateBracketScore(scorePicks, tournament.games, tournament.teams, scoringMatrix);
+    const savedSureLosers = bracket?.sureLosers || [];
+    const surePickScore = calculateSurePickScore(savedSureLosers, tournament.games, surePickConfig);
     const totalScore = bracketScore + surePickScore;
-    const potBracketScore = calculatePotentialBracketScore(picks, tournament.games, tournament.teams, scoringMatrix);
+    const potBracketScore = calculatePotentialBracketScore(scorePicks, tournament.games, tournament.teams, scoringMatrix);
     const potentialScore = potBracketScore + surePickScore;
     return { totalScore, potentialScore };
-  }, [isLocked, tournament, scoringMatrix, surePickConfig, picks, sureLosers]);
+  }, [isLocked, tournament, scoringMatrix, surePickConfig, repickMode, savedPicks, picks, bracket]);
 
   // Repick eligibility — allow editing existing repicks (limit enforced at submit)
   const repickEligible = useMemo(() => {
@@ -336,7 +346,7 @@ export default function BracketEditorScreen() {
     const s16Games = games.filter((g) => g.round === "S16");
 
     const allR32Complete = r32Games.length > 0 && r32Games.every((g) => g.status === "post");
-    const noS16Started = s16Games.every((g) => g.status === "pre");
+    const noS16Started = s16Games.length > 0 && s16Games.every((g) => g.status === "pre");
 
     return allR32Complete && noS16Started;
   }, [tournament, bracket, repickConfig]);
@@ -421,6 +431,7 @@ export default function BracketEditorScreen() {
 
       Alert.alert("Saved", "Your bracket has been saved!");
     } catch (e: any) {
+      logger.error("BracketEditor", "Failed to save bracket", e);
       Alert.alert("Error", e.message || "Failed to submit bracket");
     } finally {
       setSaving(false);
@@ -456,6 +467,7 @@ export default function BracketEditorScreen() {
       await fetchData();
       Alert.alert("Saved", "Your repicks have been saved!");
     } catch (e: any) {
+      logger.error("BracketEditor", "Failed to save repicks", e);
       Alert.alert("Error", e.message || "Failed to save repicks");
     } finally {
       setSaving(false);
@@ -661,7 +673,7 @@ export default function BracketEditorScreen() {
               </Text>
             ) : (
               <Text style={styles.surePickHint}>
-                Tap to select your sure losers
+                Pick teams you think will lose in R64. If a sure loser wins any game, you lose {Math.abs(surePickConfig?.sureLoserPenalty ?? 0)} pts per win — the deeper they go, the more it hurts!
               </Text>
             )
           }
