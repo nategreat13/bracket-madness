@@ -1,5 +1,6 @@
 import React from "react";
 import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
+import * as Haptics from "expo-haptics";
 import { colors, fontSize, spacing, borderRadius } from "../theme";
 import type { Team, GameStatus } from "@madness/shared";
 
@@ -122,7 +123,10 @@ function TeamRow({
         position === "top" ? styles.teamTop : styles.teamBottom,
         isPicked && styles.teamPicked,
       ]}
-      onPress={onPress}
+      onPress={() => {
+        Haptics.selectionAsync();
+        onPress();
+      }}
       activeOpacity={0.7}
     >
       {content}

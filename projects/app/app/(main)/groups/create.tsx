@@ -13,6 +13,7 @@ export default function CreateGroup() {
   const router = useRouter();
   const { refreshGroups } = useGroup();
   const [name, setName] = useState("");
+  const [inviteCode, setInviteCode] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -22,14 +23,22 @@ export default function CreateGroup() {
       return;
     }
 
+    const code = inviteCode.trim().toUpperCase();
+    if (code && !/^[A-Z0-9]{4,10}$/.test(code)) {
+      setError("Invite code must be 4-10 letters/numbers");
+      return;
+    }
+
     setLoading(true);
     setError("");
 
     try {
-      const { group } = await apiPost<CreateGroupResponse>("/groups", {
+      const body: Record<string, string> = {
         name: name.trim(),
         tournamentId: "tournament_2024",
-      });
+      };
+      if (code) body.inviteCode = code;
+      const { group } = await apiPost<CreateGroupResponse>("/groups", body);
       await refreshGroups();
       router.replace(`/(main)/groups/${group.id}/settings`);
     } catch (e: any) {
@@ -49,6 +58,15 @@ export default function CreateGroup() {
         value={name}
         onChangeText={setName}
         placeholder="e.g. Office Pool 2026"
+      />
+
+      <Input
+        label="Invite Code (optional)"
+        value={inviteCode}
+        onChangeText={setInviteCode}
+        placeholder="Auto-generated if blank"
+        autoCapitalize="characters"
+        maxLength={10}
       />
 
       {error ? <Text style={styles.error}>{error}</Text> : null}

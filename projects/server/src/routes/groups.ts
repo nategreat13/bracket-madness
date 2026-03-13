@@ -36,15 +36,31 @@ groupsRouter.get("/", async (req, res) => {
 groupsRouter.post("/", async (req, res) => {
   const { uid, testMode } = req as AuthenticatedRequest;
   const userId = `user_${uid}`;
-  const { name, tournamentId } = req.body;
+  const { name, tournamentId, inviteCode: customCode } = req.body;
 
   if (!name || !tournamentId) {
     res.status(400).json({ error: "name and tournamentId are required" });
     return;
   }
 
+  let inviteCode: string;
+  if (customCode) {
+    const code = String(customCode).trim().toUpperCase();
+    if (!/^[A-Z0-9]{4,10}$/.test(code)) {
+      res.status(400).json({ error: "Invite code must be 4-10 alphanumeric characters" });
+      return;
+    }
+    const existing = await dbRef("groups", testMode).orderByChild("inviteCode").equalTo(code).get();
+    if (existing.exists()) {
+      res.status(400).json({ error: "Invite code is already taken" });
+      return;
+    }
+    inviteCode = code;
+  } else {
+    inviteCode = crypto.randomBytes(4).toString("hex").toUpperCase();
+  }
+
   const id = `group_${db.ref("groups").push().key!}`;
-  const inviteCode = crypto.randomBytes(4).toString("hex").toUpperCase();
 
   const group = {
     id,

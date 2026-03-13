@@ -52,6 +52,8 @@ export interface LeaderboardEntry {
   totalGames: number;
   championTeamName: string | null;
   potentialScore: number;
+  sureLoserCount: number;
+  sureLoserRequired: number;
 }
 
 export interface LeaderboardResponse {

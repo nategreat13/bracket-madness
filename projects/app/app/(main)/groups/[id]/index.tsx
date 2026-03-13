@@ -22,6 +22,7 @@ import { Button } from "../../../../src/components/Button";
 import { SectionCard } from "../../../../src/components/SectionCard";
 import { ProbabilityResults } from "../../../../src/components/ProbabilityResults";
 import { colors, fontSize, spacing, borderRadius } from "../../../../src/theme";
+import * as Clipboard from "expo-clipboard";
 import type {
   Group,
   GetGroupResponse,
@@ -37,8 +38,9 @@ import { useTournament } from "../../../../src/hooks/useTournament";
 import { useCountdown } from "../../../../src/hooks/useCountdown";
 import { getTournamentStartDate } from "@madness/shared";
 import { WhatIfTab } from "../../../../src/components/WhatIfTab";
+import { WhoPickedWhoTab } from "../../../../src/components/WhoPickedWhoTab";
 
-type Tab = "leaderboard" | "brackets" | "odds" | "settings" | "whatif";
+type Tab = "leaderboard" | "brackets" | "odds" | "settings" | "whatif" | "picks";
 
 export default function GroupDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -277,12 +279,13 @@ export default function GroupDetail() {
       <View style={styles.tabBar}>
         {(
           tournament?.status === "active"
-            ? (["leaderboard", "brackets", "odds", "whatif", "settings"] as const)
+            ? (["leaderboard", "brackets", "picks", "odds", "whatif", "settings"] as const)
             : (["leaderboard", "brackets", "settings"] as const)
         ).map((tab) => {
           const iconName: Record<Tab, keyof typeof Ionicons.glyphMap> = {
             leaderboard: "trophy-outline",
             brackets: "grid-outline",
+            picks: "people-outline",
             odds: "stats-chart-outline",
             whatif: "flask-outline",
             settings: "settings-outline",
@@ -378,6 +381,8 @@ export default function GroupDetail() {
             })
           }
         />
+      ) : activeTab === "picks" && tournament ? (
+        <WhoPickedWhoTab allBrackets={allBrackets} tournament={tournament} />
       ) : activeTab === "odds" && tournament ? (
         <ProbabilitiesTab groupId={id!} tournament={tournament} />
       ) : activeTab === "whatif" && tournament ? (
@@ -418,7 +423,8 @@ function LeaderboardTab({
       keyExtractor={(item) => item.bracketId}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
       renderItem={({ item, index }) => {
-        const isComplete = item.pickCount === item.totalGames && item.totalGames > 0;
+        const isPicksComplete = item.pickCount === item.totalGames && item.totalGames > 0;
+        const isSLComplete = item.sureLoserRequired === 0 || item.sureLoserCount >= item.sureLoserRequired;
         const row = (
           <View style={styles.lbRow}>
             <Text style={styles.lbRank}>{index + 1}</Text>
@@ -426,10 +432,24 @@ function LeaderboardTab({
               <Text style={styles.lbName}>{item.bracketName}</Text>
               <View style={styles.lbSubRow}>
                 <Text style={styles.lbBracketName}>{item.displayName}</Text>
-                {isComplete ? (
+                {isPicksComplete ? (
                   <Ionicons name="checkmark-circle" size={14} color={colors.success} style={{ marginLeft: 6 }} />
                 ) : (
-                  <Text style={styles.lbCompletion}>{item.pickCount}/{item.totalGames}</Text>
+                  <Text style={[styles.lbCompletion, !isTappable && { color: colors.warning }]}>
+                    {item.pickCount}/{item.totalGames}
+                  </Text>
+                )}
+                {!isTappable && item.sureLoserRequired > 0 && (
+                  isSLComplete ? (
+                    <View style={{ flexDirection: "row", alignItems: "center", marginLeft: 6 }}>
+                      <Text style={{ color: colors.success, fontSize: fontSize.xs }}>SL </Text>
+                      <Ionicons name="checkmark-circle" size={14} color={colors.success} />
+                    </View>
+                  ) : (
+                    <Text style={[styles.lbCompletion, { color: colors.warning }]}>
+                      {item.sureLoserCount}/{item.sureLoserRequired} SL
+                    </Text>
+                  )
                 )}
               </View>
               {isTappable && item.championTeamName && (
@@ -578,11 +598,26 @@ function SettingsTab({
   const router = useRouter();
   const sp = group.surePickConfig;
   const rp = group.repickConfig;
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = async () => {
+    await Clipboard.setStringAsync(group.inviteCode);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
 
   return (
     <ScrollView contentContainerStyle={styles.tabContent}>
       <SectionCard title="Invite Code">
-        <Text style={styles.codeValue}>{group.inviteCode}</Text>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+          <Text style={styles.codeValue}>{group.inviteCode}</Text>
+          <TouchableOpacity onPress={handleCopy} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+              {copied && <Text style={{ color: colors.success, fontSize: fontSize.xs }}>Copied!</Text>}
+              <Ionicons name={copied ? "checkmark-circle" : "copy-outline"} size={22} color={copied ? colors.success : colors.accent} />
+            </View>
+          </TouchableOpacity>
+        </View>
       </SectionCard>
 
       <SectionCard title="Brackets">

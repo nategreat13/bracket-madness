@@ -218,6 +218,15 @@ export async function allBracketsHandler(req: Request<{ id: string }>, res: Resp
     return;
   }
 
+  // Load tournament to check status
+  const groupSnap = await dbRef(`groups/${groupId}`, testMode).get();
+  const group = groupSnap.exists() ? groupSnap.val() : null;
+  let tournamentStatus: string | null = null;
+  if (group) {
+    const tournamentSnap = await dbRef(`tournaments/${group.tournamentId}`, testMode).get();
+    if (tournamentSnap.exists()) tournamentStatus = tournamentSnap.val().status;
+  }
+
   const allUsers = indexSnap.val();
   const brackets: any[] = [];
 
@@ -227,7 +236,16 @@ export async function allBracketsHandler(req: Request<{ id: string }>, res: Resp
       await Promise.all(
         bracketIds.map(async (bid) => {
           const snap = await dbRef(`brackets/${userId}/${bid}`, testMode).get();
-          if (snap.exists()) brackets.push(snap.val());
+          if (snap.exists()) {
+            const bracket = snap.val();
+            // Strip picks pre-tournament to prevent peeking
+            if (tournamentStatus === "pre") {
+              bracket.picks = {};
+              bracket.sureLosers = [];
+              bracket.repicks = {};
+            }
+            brackets.push(bracket);
+          }
         })
       );
     })

@@ -169,6 +169,8 @@ export async function leaderboardHandler(req: Request<{ id: string }>, res: Resp
           totalGames,
           championTeamName,
           potentialScore,
+          sureLoserCount: bracket?.sureLosers?.length || 0,
+          sureLoserRequired: group.surePickConfig?.sureLosersEnabled ? group.surePickConfig.sureLoserCount : 0,
         };
       })
     )

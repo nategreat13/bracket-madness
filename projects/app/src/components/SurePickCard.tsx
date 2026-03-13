@@ -1,5 +1,6 @@
 import React from "react";
 import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
+import * as Haptics from "expo-haptics";
 import { colors, fontSize, spacing, borderRadius } from "../theme";
 import type { Team } from "@madness/shared";
 
@@ -18,7 +19,10 @@ export function SurePickCard({ team, state, onToggle }: SurePickCardProps) {
         styles.card,
         state === "selected" && styles.cardSelected,
       ]}
-      onPress={() => onToggle(team.id)}
+      onPress={() => {
+        Haptics.selectionAsync();
+        onToggle(team.id);
+      }}
       activeOpacity={0.7}
     >
       <View style={styles.seedBadge}>

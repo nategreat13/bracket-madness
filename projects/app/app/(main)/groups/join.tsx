@@ -1,6 +1,8 @@
 import React, { useState } from "react";
-import { View, Text, StyleSheet } from "react-native";
+import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
 import { useRouter } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
+import * as Clipboard from "expo-clipboard";
 import { apiPost } from "../../../src/services/api";
 import { logger } from "../../../src/services/logger";
 import { useGroup } from "../../../src/contexts/GroupContext";
@@ -43,13 +45,26 @@ export default function JoinGroup() {
     <View style={styles.container}>
       <Text style={styles.title}>Join Group</Text>
 
-      <Input
-        label="Invite Code"
-        value={inviteCode}
-        onChangeText={setInviteCode}
-        placeholder="Enter invite code"
-        autoCapitalize="characters"
-      />
+      <View style={{ flexDirection: "row", alignItems: "flex-end", gap: spacing.sm }}>
+        <View style={{ flex: 1 }}>
+          <Input
+            label="Invite Code"
+            value={inviteCode}
+            onChangeText={setInviteCode}
+            placeholder="Enter invite code"
+            autoCapitalize="characters"
+          />
+        </View>
+        <TouchableOpacity
+          style={styles.pasteButton}
+          onPress={async () => {
+            const text = await Clipboard.getStringAsync();
+            if (text) setInviteCode(text.trim().toUpperCase());
+          }}
+        >
+          <Ionicons name="clipboard-outline" size={20} color={colors.accent} />
+        </TouchableOpacity>
+      </View>
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
 
@@ -74,5 +89,16 @@ const styles = StyleSheet.create({
     color: colors.error,
     fontSize: fontSize.sm,
     marginBottom: spacing.sm,
+  },
+  pasteButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: spacing.md,
   },
 });

@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useCallback, useEffect } from "react";
 import { apiGet } from "../services/api";
 import { logger } from "../services/logger";
+import { useAuth } from "./AuthContext";
 import { useTestMode } from "./TestModeContext";
 import type { Group } from "@madness/shared";
 
@@ -27,9 +28,14 @@ export function GroupProvider({ children }: { children: React.ReactNode }) {
   const [currentGroup, setCurrentGroup] = useState<Group | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { firebaseUser } = useAuth();
   const { testMode } = useTestMode();
 
   const refreshGroups = useCallback(async () => {
+    if (!firebaseUser) {
+      setGroups([]);
+      return;
+    }
     setIsLoading(true);
     setError(null);
     try {
@@ -42,12 +48,12 @@ export function GroupProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [firebaseUser]);
 
-  // Re-fetch groups when test mode changes
+  // Re-fetch groups when auth state or test mode changes
   useEffect(() => {
     refreshGroups();
-  }, [testMode]);
+  }, [firebaseUser, testMode]);
 
   return (
     <GroupContext.Provider value={{ groups, currentGroup, isLoading, error, refreshGroups, setCurrentGroup }}>
