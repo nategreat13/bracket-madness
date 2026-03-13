@@ -601,7 +601,7 @@ async function seedTestData(season: number) {
         if (entries[groupId]) filtered[groupId] = true;
       }
       if (Object.keys(filtered).length > 0) {
-        await db.ref(`test/userGroups/${userId}`).set(filtered);
+        await db.ref(`test/userGroups/${userId}`).update(filtered);
       }
     }
   }
@@ -611,7 +611,7 @@ async function seedTestData(season: number) {
   for (const userId of userIds) {
     const snap = await db.ref(`brackets/${userId}`).get();
     if (snap.exists()) {
-      await db.ref(`test/brackets/${userId}`).set(snap.val());
+      await db.ref(`test/brackets/${userId}`).update(snap.val());
       bracketCount += Object.keys(snap.val()).length;
     }
   }

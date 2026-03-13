@@ -37,6 +37,7 @@ import type {
 import { useTournament } from "../../../../src/hooks/useTournament";
 import { useCountdown } from "../../../../src/hooks/useCountdown";
 import { getTournamentStartDate } from "@madness/shared";
+import { useTestMode } from "../../../../src/contexts/TestModeContext";
 import { WhatIfTab } from "../../../../src/components/WhatIfTab";
 import { WhoPickedWhoTab } from "../../../../src/components/WhoPickedWhoTab";
 
@@ -58,6 +59,7 @@ export default function GroupDetail() {
   const [refreshing, setRefreshing] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const { tournament } = useTournament();
+  const { testMode } = useTestMode();
 
   const lockDate = useMemo(
     () => (tournament ? getTournamentStartDate(tournament.games) : null),
@@ -65,7 +67,7 @@ export default function GroupDetail() {
   );
 
   const isLocked = tournament?.status !== "pre" ||
-    (lockDate != null && Date.now() >= lockDate.getTime());
+    (!testMode && lockDate != null && Date.now() >= lockDate.getTime());
 
   const { timeLeft, urgency } = useCountdown(!isLocked ? lockDate : null);
 

@@ -11,6 +11,7 @@ async function isTournamentLocked(groupId: string, testMode?: boolean | string):
   if (!tournamentSnap.exists()) return false;
   const tournament = tournamentSnap.val();
   if (tournament.status !== "pre") return true;
+  if (testMode) return false;
   const startDate = getTournamentStartDate(tournament.games);
   return startDate !== null && Date.now() >= startDate.getTime();
 }

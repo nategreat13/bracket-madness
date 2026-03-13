@@ -95,7 +95,7 @@ export default function BracketEditorScreen() {
   );
 
   const isLocked = tournament?.status !== "pre" ||
-    (lockDate != null && Date.now() >= lockDate.getTime());
+    (!testMode && lockDate != null && Date.now() >= lockDate.getTime());
 
   const { timeLeft, urgency } = useCountdown(!isLocked ? lockDate : null);
 
