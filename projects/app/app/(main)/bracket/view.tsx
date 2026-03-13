@@ -159,6 +159,17 @@ export default function BracketViewScreen() {
     return eliminated;
   }, [tournament]);
 
+  const scores = useMemo(() => {
+    if (!tournament || tournament.status === "pre" || !scoringMatrix || !surePickConfig || !bracket) return null;
+    const p = effectivePicks(bracket);
+    const bracketScore = calculateBracketScore(p, tournament.games, tournament.teams, scoringMatrix);
+    const surePickScore = calculateSurePickScore(bracket.sureLosers || [], tournament.games, surePickConfig);
+    const totalScore = bracketScore + surePickScore;
+    const potBracketScore = calculatePotentialBracketScore(p, tournament.games, tournament.teams, scoringMatrix);
+    const potentialScore = potBracketScore + surePickScore;
+    return { totalScore, potentialScore };
+  }, [tournament, scoringMatrix, surePickConfig, bracket]);
+
   const isLoadingAll = loading || tournamentLoading;
 
   if (isLoadingAll) {
@@ -178,17 +189,6 @@ export default function BracketViewScreen() {
       </View>
     );
   }
-
-  const scores = useMemo(() => {
-    if (!tournament || tournament.status === "pre" || !scoringMatrix || !surePickConfig || !bracket) return null;
-    const p = effectivePicks(bracket);
-    const bracketScore = calculateBracketScore(p, tournament.games, tournament.teams, scoringMatrix);
-    const surePickScore = calculateSurePickScore(bracket.sureLosers || [], tournament.games, surePickConfig);
-    const totalScore = bracketScore + surePickScore;
-    const potBracketScore = calculatePotentialBracketScore(p, tournament.games, tournament.teams, scoringMatrix);
-    const potentialScore = potBracketScore + surePickScore;
-    return { totalScore, potentialScore };
-  }, [tournament, scoringMatrix, surePickConfig, bracket]);
 
   const currentGames = roundGames[activeTab] || [];
   const regions = [...new Set(currentGames.map((g) => g.region))];
