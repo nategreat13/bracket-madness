@@ -332,7 +332,8 @@ export default function BracketEditorScreen() {
     const savedSureLosers = bracket?.sureLosers || [];
     const surePickScore = calculateSurePickScore(savedSureLosers, tournament.games, surePickConfig);
     const totalScore = bracketScore + surePickScore;
-    const potBracketScore = calculatePotentialBracketScore(scorePicks, tournament.games, tournament.teams, scoringMatrix);
+    // Use current picks (including in-progress repicks) for potential score
+    const potBracketScore = calculatePotentialBracketScore(picks, tournament.games, tournament.teams, scoringMatrix);
     const potentialScore = potBracketScore + surePickScore;
     return { totalScore, potentialScore };
   }, [isLocked, tournament, scoringMatrix, surePickConfig, repickMode, savedPicks, picks, bracket]);

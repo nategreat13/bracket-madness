@@ -316,22 +316,22 @@ function generateBracketPicks(
 
   const picks: Record<string, any> = {};
 
-  // Sort games by round order for proper advancement
   const roundOrder = ["R64", "R32", "S16", "E8", "F4", "CHAMPIONSHIP"];
+  const prevRound: Record<string, string> = {
+    R32: "R64", S16: "R32", E8: "S16", F4: "E8", CHAMPIONSHIP: "F4",
+  };
 
-  // Track which teams this bracket has advancing (for future rounds)
-  const advancingTeams = new Set<string>();
-
-  // Group games by round
+  // Group games by round and build index lookup for feeder map
   const gamesByRound: Record<string, any[]> = {};
+  const indexLookup: Record<string, string> = {};
   for (const game of Object.values(games)) {
     if (!gamesByRound[game.round]) gamesByRound[game.round] = [];
     gamesByRound[game.round].push(game);
+    indexLookup[`${game.round}_${game.gameIndex}`] = game.id;
   }
 
   for (const round of roundOrder) {
     const roundGames = gamesByRound[round] || [];
-    // Sort by gameIndex for consistency
     roundGames.sort((a: any, b: any) => a.gameIndex - b.gameIndex);
 
     for (const game of roundGames) {
@@ -346,7 +346,6 @@ function generateBracketPicks(
             gameId: game.id,
             pickedTeamId: game.winnerId,
           };
-          advancingTeams.add(game.winnerId);
         } else {
           // Pick the loser
           const loserId =
@@ -357,87 +356,76 @@ function generateBracketPicks(
             gameId: game.id,
             pickedTeamId: loserId,
           };
-          advancingTeams.add(loserId);
         }
       } else {
-        // Future round — pick from teams we've been advancing
-        // Find the two feeder games for this game
-        const candidates: string[] = [];
-        if (game.topTeamId && advancingTeams.has(game.topTeamId)) {
-          candidates.push(game.topTeamId);
-        }
-        if (game.bottomTeamId && advancingTeams.has(game.bottomTeamId)) {
-          candidates.push(game.bottomTeamId);
+        // Future round — resolve candidates from feeder game picks
+        const prev = prevRound[round];
+        let topCandidate: string | null = null;
+        let bottomCandidate: string | null = null;
+
+        if (prev) {
+          const topFeederIdx = game.gameIndex * 2 - 1;
+          const bottomFeederIdx = game.gameIndex * 2;
+          const topFeederId = indexLookup[`${prev}_${topFeederIdx}`];
+          const bottomFeederId = indexLookup[`${prev}_${bottomFeederIdx}`];
+          topCandidate = topFeederId ? picks[topFeederId]?.pickedTeamId : null;
+          bottomCandidate = bottomFeederId ? picks[bottomFeederId]?.pickedTeamId : null;
         }
 
-        // For future rounds without known teams, we need to find who feeds in
-        // Use the feeder map approach: find completed games that would feed this one
-        if (candidates.length === 0) {
-          // Fallback: use any teams from the same region that are advancing
-          for (const tid of advancingTeams) {
-            const team = teams[tid];
-            if (team && team.region === game.region) {
-              candidates.push(tid);
-            }
-          }
+        // For R64, use game's own teams
+        if (round === "R64") {
+          topCandidate = game.topTeamId;
+          bottomCandidate = game.bottomTeamId;
         }
+
+        const candidates = [topCandidate, bottomCandidate].filter(Boolean) as string[];
 
         if (candidates.length >= 2) {
-          // Pick one at random (slight preference for higher seeds = more "realistic")
           const sorted = candidates.sort((a, b) => {
             const seedA = teams[a]?.seed || 16;
             const seedB = teams[b]?.seed || 16;
             return seedA - seedB;
           });
-          // Higher seed gets picked more often for chalk brackets, less for upset brackets
           const chalkBias = correctnessRate > 0.8 ? 0.7 : correctnessRate > 0.7 ? 0.5 : 0.35;
           const picked = rand() < chalkBias ? sorted[0] : sorted[sorted.length - 1];
           picks[game.id] = { gameId: game.id, pickedTeamId: picked };
-          advancingTeams.add(picked);
         } else if (candidates.length === 1) {
           picks[game.id] = { gameId: game.id, pickedTeamId: candidates[0] };
-          advancingTeams.add(candidates[0]);
         }
-        // If no candidates, skip this game (shouldn't happen with valid data)
       }
     }
   }
 
-  // Generate sure losers — pick 3 high-seed teams (likely to lose)
-  const eliminatedTeams = new Set<string>();
+  // Generate sure losers — must be teams this bracket picked to LOSE in R64
+  const r64Losers: string[] = [];
   for (const game of Object.values(games)) {
-    if (game.winnerId) {
-      if (game.topTeamId && game.topTeamId !== game.winnerId)
-        eliminatedTeams.add(game.topTeamId);
-      if (game.bottomTeamId && game.bottomTeamId !== game.winnerId)
-        eliminatedTeams.add(game.bottomTeamId);
+    if (game.round !== "R64") continue;
+    const pick = picks[game.id];
+    if (pick && game.topTeamId && game.bottomTeamId) {
+      const loserId =
+        pick.pickedTeamId === game.topTeamId
+          ? game.bottomTeamId
+          : game.topTeamId;
+      r64Losers.push(loserId);
     }
   }
 
-  // Pick sure losers from teams with seeds 10-16 that haven't been eliminated yet
-  // (still alive = risky but interesting sure loser picks)
-  const aliveHighSeeds = Object.values(teams)
-    .filter((t: any) => t.seed >= 8 && !eliminatedTeams.has(t.id))
-    .sort((a: any, b: any) => b.seed - a.seed);
+  // Prefer high-seed teams (more realistic sure loser picks)
+  r64Losers.sort((a, b) => (teams[b]?.seed || 0) - (teams[a]?.seed || 0));
 
   const sureLosers: string[] = [];
-  for (const team of aliveHighSeeds) {
+  for (const teamId of r64Losers) {
     if (sureLosers.length >= 3) break;
-    if (rand() < 0.6) {
-      sureLosers.push((team as any).id);
+    if (rand() < 0.5) {
+      sureLosers.push(teamId);
     }
   }
 
-  // If we didn't get 3, fill from eliminated high seeds (safe picks)
-  if (sureLosers.length < 3) {
-    const eliminatedHighSeeds = Object.values(teams)
-      .filter((t: any) => t.seed >= 10 && eliminatedTeams.has(t.id))
-      .sort((a: any, b: any) => b.seed - a.seed);
-    for (const team of eliminatedHighSeeds) {
-      if (sureLosers.length >= 3) break;
-      if (!sureLosers.includes((team as any).id)) {
-        sureLosers.push((team as any).id);
-      }
+  // If we didn't get 3, fill from remaining r64 losers
+  for (const teamId of r64Losers) {
+    if (sureLosers.length >= 3) break;
+    if (!sureLosers.includes(teamId)) {
+      sureLosers.push(teamId);
     }
   }
 
