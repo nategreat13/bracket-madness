@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, TouchableOpacity, Alert, ScrollView, Share } fr
 import { signOut } from "firebase/auth";
 import { Ionicons } from "@expo/vector-icons";
 import { firebaseAuth } from "../../../src/firebase";
-import { apiPut } from "../../../src/services/api";
+import { apiPut, apiDelete } from "../../../src/services/api";
 import { logger } from "../../../src/services/logger";
 import { useAuth } from "../../../src/contexts/AuthContext";
 import { useTestMode } from "../../../src/contexts/TestModeContext";
@@ -35,6 +35,42 @@ export default function ProfileScreen() {
 
   const handleSignOut = async () => {
     await signOut(firebaseAuth);
+  };
+
+  const handleDeleteAccount = () => {
+    Alert.alert(
+      "Delete Account",
+      "This will permanently delete your account, brackets, and remove you from all groups. This cannot be undone.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: () => {
+            Alert.alert(
+              "Are you sure?",
+              "All your data will be permanently deleted.",
+              [
+                { text: "Cancel", style: "cancel" },
+                {
+                  text: "Delete My Account",
+                  style: "destructive",
+                  onPress: async () => {
+                    try {
+                      await apiDelete("/auth/account");
+                      await signOut(firebaseAuth);
+                    } catch (e: any) {
+                      logger.error("Profile", "Failed to delete account", e);
+                      Alert.alert("Error", e.message || "Failed to delete account");
+                    }
+                  },
+                },
+              ]
+            );
+          },
+        },
+      ]
+    );
   };
 
   const handleEditName = () => {
@@ -134,6 +170,14 @@ export default function ProfileScreen() {
         onPress={handleSignOut}
         variant="outline"
         style={{ marginTop: spacing.xl }}
+      />
+
+      <Button
+        title="Delete Account"
+        onPress={handleDeleteAccount}
+        variant="outline"
+        style={{ marginTop: spacing.md }}
+        textStyle={{ color: colors.error }}
       />
 
       <TextInputModal

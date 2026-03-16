@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { authenticate, AuthenticatedRequest } from "../middleware/authenticate";
-import { db, auth as adminAuth } from "../firebase";
+import { db, dbRef, auth as adminAuth } from "../firebase";
 
 export const authRouter = Router();
 
@@ -59,4 +59,91 @@ authRouter.get("/profile", authenticate, async (req, res) => {
   }
 
   res.json({ user: snap.val() });
+});
+
+// DELETE /auth/account — permanently delete account and all associated data
+authRouter.delete("/account", authenticate, async (req, res) => {
+  const { uid, testMode } = req as AuthenticatedRequest;
+  const userId = `user_${uid}`;
+
+  // Find all groups the user belongs to
+  const userGroupsSnap = await dbRef(`userGroups/${userId}`, testMode).get();
+  const groupIds = userGroupsSnap.exists() ? Object.keys(userGroupsSnap.val()) : [];
+
+  const cleanups: Promise<void>[] = [];
+
+  for (const groupId of groupIds) {
+    const groupSnap = await dbRef(`groups/${groupId}`, testMode).get();
+    const group = groupSnap.exists() ? groupSnap.val() : null;
+
+    if (group && group.leaderId === userId) {
+      // User is leader — delete the entire group (same as DELETE /groups/:id)
+      const membersSnap = await dbRef(`groupMembers/${groupId}`, testMode).get();
+      const memberIds = membersSnap.exists() ? Object.keys(membersSnap.val()) : [];
+
+      for (const memberId of memberIds) {
+        const memberBracketsSnap = await dbRef(`groupBrackets/${groupId}/${memberId}`, testMode).get();
+        if (memberBracketsSnap.exists()) {
+          for (const bracketId of Object.keys(memberBracketsSnap.val())) {
+            cleanups.push(
+              dbRef(`brackets/${memberId}/${bracketId}`, testMode).update({
+                groupId: null,
+                sureLosers: [],
+                repicksUsed: 0,
+                repicks: {},
+              }),
+              dbRef(`surePicks/${groupId}/${memberId}/${bracketId}`, testMode).remove(),
+              dbRef(`repicks/${groupId}/${memberId}/${bracketId}`, testMode).remove(),
+            );
+          }
+        }
+        cleanups.push(dbRef(`userGroups/${memberId}/${groupId}`, testMode).remove());
+      }
+
+      cleanups.push(
+        dbRef(`groupMembers/${groupId}`, testMode).remove(),
+        dbRef(`groupBrackets/${groupId}`, testMode).remove(),
+        dbRef(`scores/${groupId}`, testMode).remove(),
+        dbRef(`propBets/${groupId}`, testMode).remove(),
+        dbRef(`propPicks/${groupId}`, testMode).remove(),
+        dbRef(`groups/${groupId}`, testMode).remove(),
+      );
+    } else {
+      // User is a regular member — leave the group (same as POST /groups/:id/leave)
+      const userBracketsSnap = await dbRef(`groupBrackets/${groupId}/${userId}`, testMode).get();
+      if (userBracketsSnap.exists()) {
+        for (const bracketId of Object.keys(userBracketsSnap.val())) {
+          cleanups.push(
+            dbRef(`brackets/${userId}/${bracketId}`, testMode).update({
+              groupId: null,
+              sureLosers: [],
+              repicksUsed: 0,
+              repicks: {},
+            }),
+            dbRef(`surePicks/${groupId}/${userId}/${bracketId}`, testMode).remove(),
+            dbRef(`repicks/${groupId}/${userId}/${bracketId}`, testMode).remove(),
+          );
+        }
+      }
+
+      cleanups.push(
+        dbRef(`groupBrackets/${groupId}/${userId}`, testMode).remove(),
+        dbRef(`groupMembers/${groupId}/${userId}`, testMode).remove(),
+        dbRef(`userGroups/${userId}/${groupId}`, testMode).remove(),
+      );
+    }
+  }
+
+  // Delete all user brackets and profile
+  cleanups.push(
+    dbRef(`brackets/${userId}`, testMode).remove(),
+    db.ref(`users/${userId}`).remove(),
+  );
+
+  await Promise.all(cleanups);
+
+  // Delete Firebase Auth account last
+  await adminAuth.deleteUser(uid);
+
+  res.json({ ok: true });
 });
