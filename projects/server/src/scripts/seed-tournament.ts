@@ -3,7 +3,11 @@
  * the Firebase Realtime Database with tournament, teams, and games.
  *
  * Usage: npx ts-node --project tsconfig.json src/scripts/seed-tournament.ts [season]
- *   Default season: 2024
+ *   Default season: 2025
+ *
+ * Options:
+ *   --pre      Strip results and shift dates into the future (for testing)
+ *   --prefix X Write under X/ prefix in RTDB
  */
 import dotenv from "dotenv";
 dotenv.config({ path: ".secret.local" });
@@ -30,6 +34,26 @@ const ROUND_MAP: Record<number, string> = {
   4: "E8",
   5: "F4",
   6: "CHAMPIONSHIP",
+};
+
+const ROUND_ORDER = ["R64", "R32", "S16", "E8", "F4", "CHAMPIONSHIP"];
+const ROUND_SIZES: Record<string, number> = {
+  R64: 32,
+  R32: 16,
+  S16: 8,
+  E8: 4,
+  F4: 2,
+  CHAMPIONSHIP: 1,
+};
+
+// BDL round number for each round string (used for region calculation)
+const ROUND_NUM: Record<string, number> = {
+  R64: 1,
+  R32: 2,
+  S16: 3,
+  E8: 4,
+  F4: 5,
+  CHAMPIONSHIP: 6,
 };
 
 // Map bracket_location ranges in R64 to regions
@@ -128,7 +152,7 @@ function resolveRegionNames(games: BdlGame[]): Record<string, string> {
 
 function parseArgs() {
   const args = process.argv.slice(2);
-  let season = 2024;
+  let season = 2025;
   let prefix: string | null = null;
   let pre = false;
 
@@ -153,14 +177,20 @@ async function main() {
   if (pre) console.log(`Stripping results — forcing tournament to "pre" status with future dates`);
 
   const bdlGames = await fetchBracket(season);
-  console.log(`Got ${bdlGames.length} games`);
+  console.log(`Got ${bdlGames.length} games from BDL`);
 
   // When --pre, compute an offset to shift all game dates into the future
+  // Anchor on earliest R64 game so lock timer (based on R64 start) shows ~7 days
   let dateOffsetMs = 0;
   if (pre && bdlGames.length > 0) {
-    const earliest = Math.min(...bdlGames.map((g) => new Date(g.date).getTime()));
+    const r64Dates = bdlGames
+      .filter((g) => g.round === 1)
+      .map((g) => new Date(g.date).getTime());
+    const anchor = r64Dates.length > 0
+      ? Math.min(...r64Dates)
+      : Math.min(...bdlGames.map((g) => new Date(g.date).getTime()));
     const sevenDaysFromNow = Date.now() + 7 * 24 * 60 * 60 * 1000;
-    dateOffsetMs = sevenDaysFromNow - earliest;
+    dateOffsetMs = sevenDaysFromNow - anchor;
   }
 
   if (bdlGames.length === 0) {
@@ -171,10 +201,11 @@ async function main() {
   const regionNames = resolveRegionNames(bdlGames);
   console.log("Regions:", regionNames);
 
-  // Build teams map — collect all unique teams
+  // Build teams map — collect all unique teams (skip null teams from TBD slots)
   const teamsMap: Record<string, any> = {};
   for (const g of bdlGames) {
     for (const t of [g.home_team, g.away_team]) {
+      if (!t || t.id == null) continue;
       const teamId = `team_${t.id}`;
       if (!teamsMap[teamId]) {
         // Find this team's seed from R64 (play-in teams may appear with different context)
@@ -197,6 +228,7 @@ async function main() {
     const region = getRegionForLocation(g.round, g.bracket_location);
     const regionName = regionNames[region] || region;
     for (const t of [g.home_team, g.away_team]) {
+      if (!t || t.id == null) continue;
       const teamId = `team_${t.id}`;
       if (teamsMap[teamId]) {
         teamsMap[teamId].region = regionName;
@@ -204,21 +236,24 @@ async function main() {
     }
   }
 
-  // Build games map
+  // Build games map from BDL data
   const gamesMap: Record<string, any> = {};
+  const existingRounds = new Set<string>();
+
   for (const g of bdlGames) {
     const gameId = `game_${g.game_id}`;
     const round = ROUND_MAP[g.round] || `ROUND_${g.round}`;
     const region = getRegionForLocation(g.round, g.bracket_location);
     const regionName = regionNames[region] || region;
+    existingRounds.add(round);
 
-    const homeTeamId = `team_${g.home_team.id}`;
-    const awayTeamId = `team_${g.away_team.id}`;
+    const homeTeamId = g.home_team?.id != null ? `team_${g.home_team.id}` : null;
+    const awayTeamId = g.away_team?.id != null ? `team_${g.away_team.id}` : null;
 
     let winnerId: string | null = null;
     if (!pre) {
-      if (g.home_team.winner === true) winnerId = homeTeamId;
-      else if (g.away_team.winner === true) winnerId = awayTeamId;
+      if (g.home_team?.winner === true && homeTeamId) winnerId = homeTeamId;
+      else if (g.away_team?.winner === true && awayTeamId) winnerId = awayTeamId;
     }
 
     gamesMap[gameId] = {
@@ -229,14 +264,137 @@ async function main() {
       topTeamId: homeTeamId,
       bottomTeamId: awayTeamId,
       winnerId,
-      topScore: pre ? null : g.home_team.score,
-      bottomScore: pre ? null : g.away_team.score,
+      topScore: pre ? null : (g.home_team?.score ?? null),
+      bottomScore: pre ? null : (g.away_team?.score ?? null),
       gameIndex: g.bracket_location,
       date: pre ? new Date(new Date(g.date).getTime() + dateOffsetMs).toISOString() : g.date,
       location: g.location,
       status: pre ? "pre" : g.status,
       statusDetail: pre ? "" : g.status_detail,
     };
+  }
+
+  // Generate missing round games (BDL only has rounds that exist; pre-tournament
+  // may only have play-in + R64, so we need to create R32 through Championship)
+  const latestR64Date = Math.max(
+    ...r64Games.map((g) => new Date(g.date).getTime())
+  );
+  // Approximate day offsets from last R64 game for each round
+  const dayOffsets: Record<string, number> = {
+    R32: 2,
+    S16: 8,
+    E8: 10,
+    F4: 17,
+    CHAMPIONSHIP: 19,
+  };
+
+  let generatedCount = 0;
+  for (const round of ROUND_ORDER) {
+    if (existingRounds.has(round)) continue;
+    const size = ROUND_SIZES[round];
+    const roundNum = ROUND_NUM[round];
+    const daysOffset = dayOffsets[round] || 0;
+    const roundDate = new Date(latestR64Date + daysOffset * 24 * 60 * 60 * 1000);
+
+    for (let idx = 1; idx <= size; idx++) {
+      const gameId = `game_gen_${round}_${idx}`;
+      const region = getRegionForLocation(roundNum, idx);
+      const regionName = regionNames[region] || region;
+
+      gamesMap[gameId] = {
+        id: gameId,
+        bdlGameId: 0,
+        round,
+        region: regionName,
+        topTeamId: null,
+        bottomTeamId: null,
+        winnerId: null,
+        topScore: null,
+        bottomScore: null,
+        gameIndex: idx,
+        date: pre
+          ? new Date(roundDate.getTime() + dateOffsetMs).toISOString()
+          : roundDate.toISOString(),
+        location: "",
+        status: "pre",
+        statusDetail: "",
+      };
+      generatedCount++;
+    }
+  }
+  if (generatedCount > 0) {
+    console.log(`Generated ${generatedCount} placeholder games for missing rounds`);
+  }
+
+  // Create virtual play-in teams for R64 games fed by play-ins.
+  // Runs when --pre (re-seeding completed data as pre) OR when R64 has NULL away teams.
+  const playinBdlGames = bdlGames
+    .filter((g) => g.round === 0)
+    .sort((a, b) => a.bracket_location - b.bracket_location);
+  const r64BdlGames = bdlGames
+    .filter((g) => g.round === 1)
+    .sort((a, b) => a.bracket_location - b.bracket_location);
+
+  if (playinBdlGames.length > 0) {
+    const assignedR64Games = new Set<number>();
+
+    for (const pig of playinBdlGames) {
+      if (!pig.home_team?.id || !pig.away_team?.id) continue;
+
+      const homeId = `team_${pig.home_team.id}`;
+      const awayId = `team_${pig.away_team.id}`;
+      const homeTeam = teamsMap[homeId];
+      const awayTeam = teamsMap[awayId];
+      if (!homeTeam || !awayTeam) continue;
+
+      // Find R64 game: check if either play-in team appears as away_team
+      let r64Entry = r64BdlGames.find(
+        (g) =>
+          !assignedR64Games.has(g.game_id) &&
+          g.away_team?.id != null &&
+          (g.away_team.id === pig.home_team.id || g.away_team.id === pig.away_team.id)
+      );
+
+      // Fallback: match by seed (home seed + away seed = 17) with null away
+      if (!r64Entry) {
+        const playinSeed = parseInt(pig.home_team.seed, 10);
+        const oppSeed = 17 - playinSeed;
+        r64Entry = r64BdlGames.find(
+          (g) =>
+            !assignedR64Games.has(g.game_id) &&
+            g.away_team?.id == null &&
+            parseInt(g.home_team.seed, 10) === oppSeed
+        );
+      }
+
+      if (!r64Entry) {
+        console.warn(`Could not find R64 game for play-in game ${pig.game_id}`);
+        continue;
+      }
+
+      assignedR64Games.add(r64Entry.game_id);
+      const r64GameId = `game_${r64Entry.game_id}`;
+      const r64Game = gamesMap[r64GameId];
+      if (!r64Game) continue;
+
+      // Only create virtual team if --pre or the R64 slot is actually TBD
+      if (!pre && r64Entry.away_team?.id != null) continue;
+
+      // Create virtual team with combined name
+      const virtualTeamId = `team_playin_${pig.bracket_location}`;
+      teamsMap[virtualTeamId] = {
+        id: virtualTeamId,
+        name: `${homeTeam.name} / ${awayTeam.name}`,
+        seed: homeTeam.seed,
+        region: r64Game.region,
+      };
+
+      r64Game.bottomTeamId = virtualTeamId;
+
+      console.log(
+        `Play-in ${pig.bracket_location}: ${homeTeam.name} / ${awayTeam.name} → R64 game ${r64Entry.bracket_location} (vs ${r64Entry.home_team.college})`
+      );
+    }
   }
 
   // Determine tournament status

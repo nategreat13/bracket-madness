@@ -388,11 +388,25 @@ export default function BracketEditorScreen() {
     setPicks((prev) => {
       const next = { ...prev, [gameId]: { gameId, pickedTeamId: teamId } };
 
-      const game = r64Games.find((g) => g.id === gameId);
-      if (game && game.topTeamId && game.bottomTeamId) {
+      const game = tournament?.games[gameId];
+      if (game) {
         const oldPick = prev[gameId];
         if (oldPick && oldPick.pickedTeamId !== teamId) {
-          setSureLosers((sl) => sl.filter((id) => id !== teamId));
+          // Clear downstream picks that advanced the old winner
+          const clearTeamId = oldPick.pickedTeamId;
+          const byRound = gamesByRound(tournament!.games);
+          const roundIdx = ROUND_ORDER.indexOf(game.round as Round);
+          for (let i = roundIdx + 1; i < ROUND_ORDER.length; i++) {
+            for (const g of byRound[ROUND_ORDER[i]]) {
+              if (next[g.id]?.pickedTeamId === clearTeamId) {
+                delete next[g.id];
+              }
+            }
+          }
+          // Remove old winner from sure losers if they were re-picked
+          if (game.round === "R64" && game.topTeamId && game.bottomTeamId) {
+            setSureLosers((sl) => sl.filter((id) => id !== teamId));
+          }
         }
       }
 
@@ -682,6 +696,7 @@ export default function BracketEditorScreen() {
       ) : (
         <FlatList
           data={gameListData}
+          extraData={picks}
           keyExtractor={(item) =>
             item.type === "header" ? `h_${item.region}` : item.game.id
           }

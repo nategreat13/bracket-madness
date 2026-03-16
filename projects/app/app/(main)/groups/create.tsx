@@ -35,7 +35,7 @@ export default function CreateGroup() {
     try {
       const body: Record<string, string> = {
         name: name.trim(),
-        tournamentId: "tournament_2024",
+        tournamentId: "tournament_2025",
       };
       if (code) body.inviteCode = code;
       const { group } = await apiPost<CreateGroupResponse>("/groups", body);
