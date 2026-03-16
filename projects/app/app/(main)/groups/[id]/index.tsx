@@ -348,6 +348,7 @@ export default function GroupDetail() {
           tournamentStatus={tournament?.status ?? "pre"}
           refreshing={refreshing}
           onRefresh={onRefresh}
+          currentUserId={profile?.id}
           canCreateBracket={!isLocked && myBrackets.length < (group?.maxBracketsPerUser || 1)}
           onCreateBracket={handleCreateBracket}
           creating={creating}
@@ -412,6 +413,7 @@ function LeaderboardTab({
   tournamentStatus,
   refreshing,
   onRefresh,
+  currentUserId,
   canCreateBracket,
   onCreateBracket,
   creating,
@@ -421,6 +423,7 @@ function LeaderboardTab({
   tournamentStatus: "pre" | "active" | "complete";
   refreshing: boolean;
   onRefresh: () => void;
+  currentUserId?: string;
   canCreateBracket: boolean;
   onCreateBracket: () => void;
   creating: boolean;
@@ -447,6 +450,8 @@ function LeaderboardTab({
       renderItem={({ item, index }) => {
         const isPicksComplete = item.pickCount === item.totalGames && item.totalGames > 0;
         const isSLComplete = item.sureLoserRequired === 0 || item.sureLoserCount >= item.sureLoserRequired;
+        const isOwn = item.userId === currentUserId;
+        const canTap = isTappable || isOwn;
         const row = (
           <View style={styles.lbRow}>
             <Text style={styles.lbRank}>{index + 1}</Text>
@@ -484,13 +489,13 @@ function LeaderboardTab({
                 <Text style={styles.lbPotential}>{item.potentialScore} pot</Text>
               )}
             </View>
-            {isTappable && (
+            {canTap && (
               <Ionicons name="chevron-forward" size={16} color={colors.textMuted} style={{ marginLeft: 4 }} />
             )}
           </View>
         );
 
-        if (isTappable) {
+        if (canTap) {
           return (
             <TouchableOpacity onPress={() => onViewBracket(item)} activeOpacity={0.7}>
               {row}
