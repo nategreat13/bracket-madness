@@ -348,6 +348,9 @@ export default function GroupDetail() {
           tournamentStatus={tournament?.status ?? "pre"}
           refreshing={refreshing}
           onRefresh={onRefresh}
+          canCreateBracket={!isLocked && myBrackets.length < (group?.maxBracketsPerUser || 1)}
+          onCreateBracket={handleCreateBracket}
+          creating={creating}
           onViewBracket={(entry) =>
             entry.userId === profile?.id
               ? router.push({
@@ -409,12 +412,18 @@ function LeaderboardTab({
   tournamentStatus,
   refreshing,
   onRefresh,
+  canCreateBracket,
+  onCreateBracket,
+  creating,
   onViewBracket,
 }: {
   entries: LeaderboardEntry[];
   tournamentStatus: "pre" | "active" | "complete";
   refreshing: boolean;
   onRefresh: () => void;
+  canCreateBracket: boolean;
+  onCreateBracket: () => void;
+  creating: boolean;
   onViewBracket: (entry: LeaderboardEntry) => void;
 }) {
   const isTappable = tournamentStatus !== "pre";
@@ -424,6 +433,17 @@ function LeaderboardTab({
       data={entries}
       keyExtractor={(item) => item.bracketId}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
+      ListHeaderComponent={
+        canCreateBracket ? (
+          <View style={{ marginBottom: spacing.md }}>
+            <Button
+              title="Create Bracket"
+              onPress={onCreateBracket}
+              loading={creating}
+            />
+          </View>
+        ) : null
+      }
       renderItem={({ item, index }) => {
         const isPicksComplete = item.pickCount === item.totalGames && item.totalGames > 0;
         const isSLComplete = item.sureLoserRequired === 0 || item.sureLoserCount >= item.sureLoserRequired;
