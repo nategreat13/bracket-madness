@@ -394,7 +394,7 @@ export default function GroupDetail() {
         tournament?.status === "active" && tournament ? (
           <ProbabilitiesTab groupId={id!} tournament={tournament} />
         ) : (
-          <ComingSoonTab feature="Win Probabilities" description="Monte Carlo simulations of each bracket's chances to win" />
+          <ComingSoonTab feature="Win Probabilities" description="Simulates thousands of possible outcomes to estimate each bracket's chances to win" />
         )
       ) : activeTab === "whatif" ? (
         tournament?.status === "active" && tournament ? (
