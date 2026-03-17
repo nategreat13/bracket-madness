@@ -22,6 +22,7 @@ import { Button } from "../../../../src/components/Button";
 import { SectionCard } from "../../../../src/components/SectionCard";
 import { ProbabilityResults } from "../../../../src/components/ProbabilityResults";
 import { colors, fontSize, spacing, borderRadius } from "../../../../src/theme";
+import { ROUNDS, ROUND_LABELS, SEEDS } from "../../../../src/utils/scoring-defaults";
 import * as Clipboard from "expo-clipboard";
 import type {
   Group,
@@ -279,11 +280,7 @@ export default function GroupDetail() {
     <View style={styles.container}>
       {/* Top tabs */}
       <View style={styles.tabBar}>
-        {(
-          tournament?.status === "active"
-            ? (["leaderboard", "brackets", "picks", "odds", "whatif", "settings"] as const)
-            : (["leaderboard", "brackets", "settings"] as const)
-        ).map((tab) => {
+        {(["leaderboard", "brackets", "picks", "odds", "whatif", "settings"] as const).map((tab) => {
           const iconName: Record<Tab, keyof typeof Ionicons.glyphMap> = {
             leaderboard: "trophy-outline",
             brackets: "grid-outline",
@@ -387,18 +384,30 @@ export default function GroupDetail() {
             })
           }
         />
-      ) : activeTab === "picks" && tournament ? (
-        <WhoPickedWhoTab allBrackets={allBrackets} tournament={tournament} />
-      ) : activeTab === "odds" && tournament ? (
-        <ProbabilitiesTab groupId={id!} tournament={tournament} />
-      ) : activeTab === "whatif" && tournament ? (
-        <WhatIfTab
-          group={group}
-          tournament={tournament}
-          allBrackets={allBrackets}
-          currentEntries={entries}
-          userId={profile?.id || ""}
-        />
+      ) : activeTab === "picks" ? (
+        tournament?.status === "active" ? (
+          <WhoPickedWhoTab allBrackets={allBrackets} tournament={tournament} />
+        ) : (
+          <ComingSoonTab feature="Who Picked Who" description="See which teams everyone picked in each game" />
+        )
+      ) : activeTab === "odds" ? (
+        tournament?.status === "active" && tournament ? (
+          <ProbabilitiesTab groupId={id!} tournament={tournament} />
+        ) : (
+          <ComingSoonTab feature="Win Probabilities" description="Monte Carlo simulations of each bracket's chances to win" />
+        )
+      ) : activeTab === "whatif" ? (
+        tournament?.status === "active" && tournament ? (
+          <WhatIfTab
+            group={group}
+            tournament={tournament}
+            allBrackets={allBrackets}
+            currentEntries={entries}
+            userId={profile?.id || ""}
+          />
+        ) : (
+          <ComingSoonTab feature="What If" description="Simulate remaining games and see how the leaderboard would change" />
+        )
       ) : (
         <SettingsTab group={group} isLeader={isLeader} onLeaveGroup={handleLeaveGroup} onDeleteGroup={handleDeleteGroup} />
       )}
@@ -625,6 +634,7 @@ function SettingsTab({
   const router = useRouter();
   const sp = group.surePickConfig;
   const rp = group.repickConfig;
+  const hasMatrix = group.scoringMatrix && Object.keys(group.scoringMatrix).length > 0;
   const [copied, setCopied] = useState(false);
 
   const handleCopy = async () => {
@@ -646,6 +656,35 @@ function SettingsTab({
           </TouchableOpacity>
         </View>
       </SectionCard>
+
+      {hasMatrix && (
+        <SectionCard title="Scoring Matrix">
+          <View style={styles.gridRow}>
+            <View style={styles.seedCol}>
+              <Text style={styles.gridHeader}>#</Text>
+            </View>
+            {ROUNDS.map((round) => (
+              <View key={round} style={styles.roundCol}>
+                <Text style={styles.gridHeader}>{ROUND_LABELS[round]}</Text>
+              </View>
+            ))}
+          </View>
+          {SEEDS.map((seed) => (
+            <View key={seed} style={styles.gridRow}>
+              <View style={styles.seedCol}>
+                <Text style={styles.gridHeader}>{seed}</Text>
+              </View>
+              {ROUNDS.map((round) => (
+                <View key={round} style={styles.roundCol}>
+                  <Text style={styles.gridCell}>
+                    {group.scoringMatrix[seed]?.[round] ?? 0}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          ))}
+        </SectionCard>
+      )}
 
       <SectionCard title="Brackets">
         <View style={styles.settingRow}>
@@ -723,6 +762,19 @@ function SettingsTab({
 
       <View style={{ height: spacing.xxl }} />
     </ScrollView>
+  );
+}
+
+// ── Coming Soon Tab ──
+
+function ComingSoonTab({ feature, description }: { feature: string; description: string }) {
+  return (
+    <View style={styles.centered}>
+      <Ionicons name="time-outline" size={48} color={colors.textMuted} />
+      <Text style={styles.comingSoonTitle}>{feature}</Text>
+      <Text style={styles.comingSoonDesc}>{description}</Text>
+      <Text style={styles.comingSoonLabel}>Available once the tournament starts</Text>
+    </View>
   );
 }
 
@@ -952,6 +1004,32 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
 
+  // Scoring matrix grid
+  gridRow: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  seedCol: {
+    width: 28,
+    alignItems: "center",
+    paddingVertical: 2,
+  },
+  roundCol: {
+    flex: 1,
+    alignItems: "center",
+    paddingVertical: 2,
+  },
+  gridHeader: {
+    color: colors.textSecondary,
+    fontSize: fontSize.xs,
+    fontWeight: "600",
+  },
+  gridCell: {
+    color: colors.text,
+    fontSize: fontSize.xs,
+    textAlign: "center",
+  },
+
   // Settings rows
   settingRow: {
     flexDirection: "row",
@@ -973,5 +1051,26 @@ const styles = StyleSheet.create({
     fontSize: fontSize.xl,
     fontWeight: "700",
     letterSpacing: 2,
+  },
+
+  // Coming soon
+  comingSoonTitle: {
+    color: colors.text,
+    fontSize: fontSize.lg,
+    fontWeight: "700",
+    marginTop: spacing.md,
+  },
+  comingSoonDesc: {
+    color: colors.textSecondary,
+    fontSize: fontSize.sm,
+    textAlign: "center",
+    marginTop: spacing.xs,
+    marginHorizontal: spacing.xl,
+  },
+  comingSoonLabel: {
+    color: colors.textMuted,
+    fontSize: fontSize.xs,
+    fontStyle: "italic",
+    marginTop: spacing.md,
   },
 });
