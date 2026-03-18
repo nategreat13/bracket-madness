@@ -1,5 +1,5 @@
 export type Region = 'East' | 'West' | 'South' | 'Midwest';
-export type Round = 'R64' | 'R32' | 'S16' | 'E8' | 'F4' | 'CHAMPIONSHIP';
+export type Round = 'PLAYIN' | 'R64' | 'R32' | 'S16' | 'E8' | 'F4' | 'CHAMPIONSHIP';
 export type GameStatus = 'pre' | 'in' | 'post';
 
 export interface Team {

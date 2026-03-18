@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState, useCallback } from "react";
+import React, { useEffect, useMemo, useState, useCallback, useRef } from "react";
 import {
   View,
   Text,
@@ -84,6 +84,8 @@ export default function BracketEditorScreen() {
   const [picks, setPicks] = useState<Record<string, BracketPick>>({});
   const [sureLosers, setSureLosers] = useState<string[]>([]);
   const [activeTab, setActiveTab] = useState<ActiveTab>("R64");
+  const gamesListRef = useRef<FlatList>(null);
+  const sureLoserListRef = useRef<FlatList>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -98,6 +100,12 @@ export default function BracketEditorScreen() {
     (!testMode && lockDate != null && Date.now() >= lockDate.getTime());
 
   const { timeLeft, urgency } = useCountdown(!isLocked ? lockDate : null);
+
+  const switchTab = useCallback((tab: ActiveTab) => {
+    setActiveTab(tab);
+    gamesListRef.current?.scrollToOffset({ offset: 0, animated: false });
+    sureLoserListRef.current?.scrollToOffset({ offset: 0, animated: false });
+  }, []);
 
   // Default to current round when tournament data loads
   useEffect(() => {
@@ -566,7 +574,7 @@ export default function BracketEditorScreen() {
       const team = tournament.teams[pick.pickedTeamId];
       if (team) points += scoringMatrix[team.seed]?.[game.round] ?? 0;
     }
-    if (sureLosers.includes(game.winnerId)) {
+    if (sureLosers.includes(game.winnerId) && game.round !== "PLAYIN") {
       points -= Math.abs(surePickConfig?.sureLoserPenalty ?? 0);
     }
     return points;
@@ -586,7 +594,7 @@ export default function BracketEditorScreen() {
             <TouchableOpacity
               key={round}
               style={[styles.roundTab, isActive && styles.roundTabActive]}
-              onPress={() => setActiveTab(round)}
+              onPress={() => switchTab(round)}
             >
               <Text
                 style={[
@@ -606,7 +614,7 @@ export default function BracketEditorScreen() {
               styles.roundTab,
               isSureLosersTab && styles.roundTabActive,
             ]}
-            onPress={() => setActiveTab("SURE_LOSERS")}
+            onPress={() => switchTab("SURE_LOSERS")}
           >
             <Text
               style={[
@@ -659,6 +667,7 @@ export default function BracketEditorScreen() {
 
       {isSureLosersTab ? (
         <FlatList
+          ref={sureLoserListRef}
           data={sureLoserTeams}
           keyExtractor={(item) =>
             item.type === "header" ? `h_${item.region}` : item.team.id
@@ -695,6 +704,7 @@ export default function BracketEditorScreen() {
         />
       ) : (
         <FlatList
+          ref={gamesListRef}
           data={gameListData}
           extraData={picks}
           keyExtractor={(item) =>
@@ -819,7 +829,7 @@ export default function BracketEditorScreen() {
             onPress={() => {
               setRepickMode(true);
               // Jump to S16 tab since that's the first editable round
-              setActiveTab("S16");
+              switchTab("S16");
             }}
             variant="outline"
           />

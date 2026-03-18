@@ -222,7 +222,7 @@ export default function BracketViewScreen() {
       const team = tournament.teams[pick.pickedTeamId];
       if (team) points += scoringMatrix[team.seed]?.[game.round] ?? 0;
     }
-    if (sureLosers.includes(game.winnerId)) {
+    if (sureLosers.includes(game.winnerId) && game.round !== "PLAYIN") {
       points -= Math.abs(surePickConfig?.sureLoserPenalty ?? 0);
     }
     return points;

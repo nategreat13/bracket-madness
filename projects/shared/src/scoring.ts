@@ -100,6 +100,7 @@ export function calculateSurePickScore(
   for (const teamId of sureLosers) {
     for (const game of Object.values(games)) {
       if (!game.winnerId) continue;
+      if (game.round === "PLAYIN") continue;
       if (game.winnerId === teamId) {
         score -= Math.abs(config.sureLoserPenalty);
       }

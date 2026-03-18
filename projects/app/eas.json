@@ -12,15 +12,13 @@
     "preview": {
       "distribution": "internal",
       "channel": "preview",
-      "credentialsSource": "local",
       "android": {
         "buildType": "apk"
       }
     },
     "production": {
       "autoIncrement": true,
-      "channel": "production",
-      "credentialsSource": "local"
+      "channel": "production"
     }
   },
   "submit": {

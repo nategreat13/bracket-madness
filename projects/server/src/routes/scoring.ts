@@ -95,7 +95,7 @@ export async function leaderboardHandler(req: Request<{ id: string }>, res: Resp
     return;
   }
 
-  const totalGames = Object.keys(tournament.games).length;
+  const totalGames = Object.values(tournament.games as Record<string, any>).filter((g: any) => g.round !== "PLAYIN").length;
 
   // Find championship game for champion pick resolution
   const champGame = Object.values(tournament.games as Record<string, any>).find(
