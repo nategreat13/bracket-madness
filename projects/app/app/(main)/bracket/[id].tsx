@@ -301,8 +301,19 @@ export default function BracketEditorScreen() {
 
   const sureLoserTeams = useMemo(() => {
     if (!tournament) return [];
-    const teams = Object.values(tournament.teams).filter((t) =>
-      r64LoserTeamIds.has(t.id)
+
+    // Exclude virtual play-in teams whose play-in game has resolved.
+    // The pre-seed may map a play-in to the wrong R64 game, causing
+    // both the virtual and real team to appear as sure loser options.
+    const staleVirtualIds = new Set<string>();
+    for (const game of Object.values(tournament.games)) {
+      if (game.round === "PLAYIN" && game.status === "post" && game.winnerId) {
+        staleVirtualIds.add(`team_playin_${game.gameIndex}`);
+      }
+    }
+
+    const teams = Object.values(tournament.teams).filter(
+      (t) => r64LoserTeamIds.has(t.id) && !staleVirtualIds.has(t.id)
     );
     return buildRegionList(teams);
   }, [tournament, r64LoserTeamIds]);

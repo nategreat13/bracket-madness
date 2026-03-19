@@ -157,6 +157,99 @@ export async function updateLiveScores(): Promise<{ updated: number }> {
     updatedCount++;
   }
 
+  // Clean up stale virtual play-in teams from tournament.teams.
+  // The pre-seed may have mapped a play-in to the wrong R64 game. After the
+  // play-in resolves, BDL places the winner in the correct R64 game, but the
+  // virtual team lingers in the wrong R64 game and in tournament.teams.
+  // Remove virtual teams whose play-in has resolved to prevent duplicates.
+  const teamsPath = `tournaments/${latest.id}/teams`;
+  for (const [teamId] of Object.entries(latest.teams)) {
+    if (!teamId.startsWith("team_playin_")) continue;
+
+    // Virtual team ID format: team_playin_${bracket_location}
+    const location = parseInt(teamId.replace("team_playin_", ""), 10);
+
+    // Find the play-in game with this gameIndex (bracket_location)
+    const playinGame = Object.values(latest.games).find(
+      (g) => g.round === "PLAYIN" && g.gameIndex === location
+    );
+    if (!playinGame) continue;
+
+    // Check if the play-in has resolved (accounting for pending updates)
+    const pigStatus = (updates[`${basePath}/${playinGame.id}/status`] ?? playinGame.status) as string;
+    const pigWinnerId = (updates[`${basePath}/${playinGame.id}/winnerId`] ?? playinGame.winnerId) as string | null;
+
+    if (pigStatus === "post" && pigWinnerId) {
+      // Remove virtual team from tournament
+      updates[`${teamsPath}/${teamId}`] = null;
+
+      // Find the R64 game where BDL placed the winner and set winner's region
+      for (const [gameKey, game] of Object.entries(latest.games)) {
+        if (game.round !== "R64") continue;
+        const bottomId = updates[`${basePath}/${gameKey}/bottomTeamId`] ?? game.bottomTeamId;
+        const topId = updates[`${basePath}/${gameKey}/topTeamId`] ?? game.topTeamId;
+        if (bottomId === pigWinnerId || topId === pigWinnerId) {
+          updates[`${teamsPath}/${pigWinnerId}/region`] = game.region;
+          break;
+        }
+      }
+    }
+  }
+
+  // Re-map orphaned virtual teams into R64 games with stale references.
+  // An R64 game may reference a virtual team that no longer exists in
+  // tournament.teams (removed in this or a prior run), while the correct
+  // virtual team sits orphaned. Match orphans to stale slots by seed.
+  const activeTeams = new Set(Object.keys(latest.teams));
+  // Account for teams just removed in this run
+  for (const key of Object.keys(updates)) {
+    if (key.startsWith(teamsPath + "/team_playin_") && updates[key] === null) {
+      activeTeams.delete(key.replace(teamsPath + "/", ""));
+    }
+  }
+
+  // Build set of virtual team IDs currently referenced by R64 games
+  const referencedVirtualIds = new Set<string>();
+  for (const [gameKey, game] of Object.entries(latest.games)) {
+    if (game.round !== "R64") continue;
+    const bottomId = (updates[`${basePath}/${gameKey}/bottomTeamId`] ?? game.bottomTeamId) as string | null;
+    if (bottomId?.startsWith("team_playin_")) referencedVirtualIds.add(bottomId);
+    const topId = (updates[`${basePath}/${gameKey}/topTeamId`] ?? game.topTeamId) as string | null;
+    if (topId?.startsWith("team_playin_")) referencedVirtualIds.add(topId);
+  }
+
+  // Find orphaned virtual teams (in tournament.teams, not in any R64 game)
+  const orphanedVirtuals: { id: string; seed: number }[] = [];
+  for (const [teamId, team] of Object.entries(latest.teams)) {
+    if (!teamId.startsWith("team_playin_")) continue;
+    if (!activeTeams.has(teamId)) continue;
+    if (!referencedVirtualIds.has(teamId)) {
+      orphanedVirtuals.push({ id: teamId, seed: team.seed });
+    }
+  }
+
+  // For each R64 game referencing a stale virtual team, re-assign an orphan
+  if (orphanedVirtuals.length > 0) {
+    for (const [gameKey, game] of Object.entries(latest.games)) {
+      if (game.round !== "R64") continue;
+      const bottomId = (updates[`${basePath}/${gameKey}/bottomTeamId`] ?? game.bottomTeamId) as string | null;
+      if (!bottomId?.startsWith("team_playin_")) continue;
+      if (activeTeams.has(bottomId)) continue; // still valid, not stale
+
+      // Stale reference — find an orphan with the same seed
+      const staleSeed = latest.teams[bottomId]?.seed;
+      const orphanIdx = orphanedVirtuals.findIndex((o) =>
+        staleSeed != null ? o.seed === staleSeed : true
+      );
+      if (orphanIdx === -1) continue;
+
+      const orphan = orphanedVirtuals.splice(orphanIdx, 1)[0];
+      updates[`${basePath}/${gameKey}/bottomTeamId`] = orphan.id;
+      playinMigrations.push({ from: bottomId, to: orphan.id });
+      console.log(`Re-mapped R64 game ${gameKey}: ${bottomId} → ${orphan.id}`);
+    }
+  }
+
   // Update tournament status (exclude play-in games — play-ins going live
   // Tuesday should NOT lock brackets; only R64+ games going live matter)
   const mainDrawGames = bracketGames.filter((g) => g.round >= 1);
