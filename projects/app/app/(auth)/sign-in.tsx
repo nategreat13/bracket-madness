@@ -1,6 +1,6 @@
 import React, { useState } from "react";
-import { View, Text, StyleSheet, KeyboardAvoidingView, Platform } from "react-native";
-import { signInWithEmailAndPassword, createUserWithEmailAndPassword } from "firebase/auth";
+import { View, Text, StyleSheet, KeyboardAvoidingView, Platform, Alert } from "react-native";
+import { signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail } from "firebase/auth";
 import { firebaseAuth } from "../../src/firebase";
 import { Button } from "../../src/components/Button";
 import { Input } from "../../src/components/Input";
@@ -12,6 +12,19 @@ export default function SignIn() {
   const [isSignUp, setIsSignUp] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  const handleForgotPassword = async () => {
+    if (!email) {
+      setError("Enter your email address first");
+      return;
+    }
+    try {
+      await sendPasswordResetEmail(firebaseAuth, email);
+      Alert.alert("Check Your Email", "A password reset link has been sent to your email address.");
+    } catch (e: any) {
+      setError(e.message || "Failed to send reset email");
+    }
+  };
 
   const handleSubmit = async () => {
     if (!email || !password) {
@@ -68,6 +81,15 @@ export default function SignIn() {
             onPress={handleSubmit}
             loading={loading}
           />
+
+          {!isSignUp && (
+            <Button
+              title="Forgot Password?"
+              onPress={handleForgotPassword}
+              variant="outline"
+              style={{ marginTop: spacing.sm }}
+            />
+          )}
 
           <Button
             title={isSignUp ? "Already have an account? Sign in" : "Don't have an account? Sign up"}
