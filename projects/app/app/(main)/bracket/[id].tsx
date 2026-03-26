@@ -379,9 +379,10 @@ export default function BracketEditorScreen() {
       const game = tournament?.games[gameId];
       if (!game || game.round === "R64" || game.round === "R32") return;
 
-      // Only allow picking teams from the user's predicted matchup
+      // Only allow picking teams from the user's predicted matchup that aren't eliminated
       const predicted = predictedMatchups[gameId];
       if (teamId !== predicted?.topTeam?.id && teamId !== predicted?.bottomTeam?.id) return;
+      if (eliminatedTeamIds.has(teamId)) return;
 
       // Update picks and clear downstream picks that become invalid
       setPicks((prev) => {
@@ -470,6 +471,38 @@ export default function BracketEditorScreen() {
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleRepickUndo = () => {
+    Alert.alert(
+      "Undo Repicks",
+      "This will clear all your saved repicks and restore your original bracket picks. Are you sure?",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Undo Repicks",
+          style: "destructive",
+          onPress: async () => {
+            if (!bracketId || !bracket?.groupId) return;
+            setSaving(true);
+            try {
+              await apiPost(
+                `/groups/${bracket.groupId}/bracket/${bracketId}/repicks`,
+                { repicks: {} }
+              );
+              setRepickMode(false);
+              await fetchData();
+              Alert.alert("Done", "Your repicks have been cleared.");
+            } catch (e: any) {
+              logger.error("BracketEditor", "Failed to undo repicks", e);
+              Alert.alert("Error", e.message || "Failed to undo repicks");
+            } finally {
+              setSaving(false);
+            }
+          },
+        },
+      ]
+    );
   };
 
   const handleRepickSubmit = async () => {
@@ -752,13 +785,13 @@ export default function BracketEditorScreen() {
                 ? sureLosers.includes(mu.bottomTeam.id)
                 : false;
 
-            // In repick mode, disable teams not in user's predicted matchup
+            // In repick mode, disable teams not in user's predicted matchup or already eliminated
             const isRepickGame = repickMode && game.round !== "R64" && game.round !== "R32";
             const topDisabled = isRepickGame && mu?.topTeam
-              ? predicted?.topTeam?.id !== mu.topTeam.id
+              ? predicted?.topTeam?.id !== mu.topTeam.id || eliminatedTeamIds.has(mu.topTeam.id)
               : false;
             const bottomDisabled = isRepickGame && mu?.bottomTeam
-              ? predicted?.bottomTeam?.id !== mu.bottomTeam.id
+              ? predicted?.bottomTeam?.id !== mu.bottomTeam.id || eliminatedTeamIds.has(mu.bottomTeam.id)
               : false;
 
             return (
@@ -775,13 +808,12 @@ export default function BracketEditorScreen() {
                   bottomScore={game.bottomScore}
                   gameStatus={game.status}
                   statusDetail={game.statusDetail}
+                  gameDate={game.date}
                   topEliminated={
-                    game.topTeamId ? eliminatedTeamIds.has(game.topTeamId) : false
+                    mu?.topTeam ? eliminatedTeamIds.has(mu.topTeam.id) : false
                   }
                   bottomEliminated={
-                    game.bottomTeamId
-                      ? eliminatedTeamIds.has(game.bottomTeamId)
-                      : false
+                    mu?.bottomTeam ? eliminatedTeamIds.has(mu.bottomTeam.id) : false
                   }
                   predictedTopTeam={predictedTop}
                   predictedBottomTeam={predictedBottom}
@@ -849,6 +881,16 @@ export default function BracketEditorScreen() {
 
       {repickMode && (
         <View style={styles.footer}>
+          {(bracket?.repicksUsed ?? 0) > 0 && (
+            <Button
+              title="Undo Repicks"
+              onPress={handleRepickUndo}
+              variant="outline"
+              loading={saving}
+              style={{ marginBottom: spacing.sm }}
+              textStyle={{ color: colors.error }}
+            />
+          )}
           <View style={styles.repickFooter}>
             <Button
               title="Cancel"
